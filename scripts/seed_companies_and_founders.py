@@ -80,7 +80,7 @@ async def main_async() -> None:
         yc_socs, yc_fnds = await enrich_yc_pages(yc, only_hiring=(not all_yc_flag))
 
         hiring_or_top = [d for d, v in canon.items() if v.get("is_hiring")][:1200]
-        wd_socs, wd_fnds = await fetch_wikidata_batch(hiring_or_top)
+        wd_socs, wd_fnds, wd_meta = await fetch_wikidata_batch(hiring_or_top)
 
         founders_by_dom: dict[str, list[dict]] = defaultdict(list)
         for dom, items in yc_fnds.items():
@@ -109,6 +109,8 @@ async def main_async() -> None:
                 ts_int = int(float(ts)) if ts else None
             except Exception:
                 ts_int = None
+            wm = wd_meta.get(dom, {})
+            yf = c.get("year_founded") or wm.get("year_founded")
             comp_rows.append({
                 "domain": dom,
                 "name": c.get("name") or dom,
@@ -117,10 +119,11 @@ async def main_async() -> None:
                 "description": (c.get("description") or "")[:4000],
                 **ml,
                 "stage": (c.get("stage") or "")[:80],
+                "year_founded": int(yf) if yf else None,
                 "team_size": ts_int,
                 "total_raised_usd": tr_int,
-                "country": (c.get("country") or "")[:80],
-                "city": (c.get("city") or "")[:80],
+                "country": (c.get("country") or wm.get("country") or "")[:80],
+                "city": (c.get("city") or wm.get("city") or "")[:80],
                 "is_hiring": c.get("is_hiring"),
                 "sources": c.get("sources") or [],
                 "socials": socs,

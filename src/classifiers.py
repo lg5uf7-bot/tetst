@@ -65,18 +65,35 @@ ROLE_RULES = [
     ("product", re.compile(r"\b(product manager|product lead|head of product|vp of product|technical product|group pm|product owner|product operations)\b", re.I)),
     ("sales", re.compile(r"\b(account executive|\bae\b|\bsdr\b|\bbdr\b|sales development|business development|revenue operations|revops|solutions engineer|sales engineer|solutions architect|enterprise sales|head of sales|vp sales|account manager|customer success|partnerships|alliances|field sales|strategic accounts)\b", re.I)),
     ("marketing", re.compile(r"\b(marketing|growth lead|growth manager|content lead|developer relations|devrel|developer advocate|seo|demand gen|product marketing|pmm|communications|public relations|brand manager|social media|community manager)\b", re.I)),
-    ("engineering", re.compile(r"\b(software engineer|full[- ]stack|frontend|front[- ]end|backend|back[- ]end|mobile engineer|ios engineer|android engineer|firmware|embedded|robotics engineer|hardware engineer|electrical engineer|mechanical engineer|qa engineer|test engineer|sdet|developer|founding engineer|staff engineer|principal engineer|engineering manager|vp engineering|cto|solutions developer|web developer|forward deployed engineer)\b", re.I)),
+    ("engineering", re.compile(r"\b(software engineer|full[- ]?stack|front[- ]?end|back[- ]?end|mobile engineer|ios engineer|android engineer|product engineer|ai engineer|growth engineer|systems engineer|firmware|embedded|robotics engineer|hardware engineer|electrical engineer|mechanical engineer|qa engineer|test engineer|sdet|developer|founding.*engineer|staff engineer|principal engineer|engineering manager|vp,?\s*(?:of\s+)?(?:platform\s+)?engineering|vice president[,\s]+(?:of\s+)?(?:platform\s+)?engineering|head of (?:platform\s+)?engineering|director of (?:platform\s+)?engineering|cto|solutions developer|web developer|forward deployed engineer)\b", re.I)),
     ("operations", re.compile(r"\b(operations|chief of staff|recruiter|talent acquisition|people partner|hr |human resources|finance|controller|accountant|fp&a|legal|counsel|paralegal|compliance|supply chain|logistics|procurement|office manager|executive assistant|program manager|project manager|support specialist|customer support)\b", re.I)),
 ]
 
 SKILLS_CASE_INSENSITIVE = [
+    # Languages & Web Frameworks
     "Python", "TypeScript", "JavaScript", "Java", "Kotlin", "Swift", "Scala", "Ruby", "PHP", "SQL",
     "React", "Next.js", "Vue", "Angular", "Node.js", "FastAPI", "Django", "Flask", "Spring Boot",
+    # Data, Infra & Cloud
     "PostgreSQL", "MySQL", "MongoDB", "Redis", "ClickHouse", "Snowflake", "BigQuery", "DuckDB", "Databricks", "dbt",
     "Kafka", "Airflow", "Kubernetes", "Docker", "Terraform", "AWS", "GCP", "Azure", "Cloudflare", "Linux",
-    "PyTorch", "TensorFlow", "JAX", "CUDA", "vLLM", "LangChain", "Hugging Face", "RAG", "LLM", "NLP", "Computer Vision",
+    "IaaS", "PaaS", "SaaS", "Cloud Infrastructure", "Platform Engineering", "Distributed Systems",
+    "System Architecture", "Incident Response", "Reliability", "Scalability", "Observability",
+    "Data Pipelines", "Data Modeling", "MLOps", "A/B Testing",
+    # AI & ML
+    "PyTorch", "TensorFlow", "JAX", "CUDA", "vLLM", "LangChain", "Hugging Face", "RAG", "LLM", "NLP",
+    "Computer Vision", "Generative AI", "Agentic AI", "Agentic Engineering", "AI Agents", "Prompt Engineering",
+    "Vector Databases", "Fine-tuning",
+    # Security & Compliance
+    "Cybersecurity", "Zero Trust", "AppSec", "DevSecOps", "IAM", "Encryption", "SOC 2", "ISO 27001", "GDPR", "HIPAA",
+    # APIs & DevOps
     "GraphQL", "gRPC", "REST API", "Microservices", "CI/CD", "GitHub Actions", "Datadog", "Prometheus", "Grafana",
-    "Figma", "Salesforce", "HubSpot", "Stripe", "ROS2", "SolidWorks", "Verilog", "Embedded Linux",
+    # Product, Design, GTM & Leadership
+    "Figma", "Design Systems", "User Research", "Prototyping", "Product Strategy", "Product Management",
+    "Salesforce", "HubSpot", "Stripe", "Go-to-Market", "Enterprise Sales", "Demand Generation",
+    "Account Management", "Customer Success", "Revenue Operations", "SEO", "Financial Modeling", "FP&A",
+    "Engineering Leadership", "Strategic Planning", "Cross-functional Collaboration",
+    # Hardware / Robotics / Bio
+    "ROS2", "SolidWorks", "Verilog", "Embedded Linux", "Clinical Trials", "Supply Chain",
 ]
 SKILLS_CASE_SENSITIVE = [
     "Go", "R", "C#", "C++", "Rust", "Clay", "Spark", "Gong", "Tableau", "Looker",
@@ -103,7 +120,7 @@ def _build_skill_extractors():
 KP_CI, KP_CS = _build_skill_extractors()
 
 SALARY_TEXT_RE = re.compile(
-    r"(\$|USD|EUR|GBP|CAD)\s?(\d{2,3}(?:,\d{3})|\d{2,3}k)\s*(?:[-–—to]{1,3}\s*(?:\$|USD|EUR|GBP|CAD)?\s?(\d{2,3}(?:,\d{3})|\d{2,3}k))?\s*(?:/\s*(?:yr|year|annual|hr|hour)|per\s+(?:year|annum|hour))?",
+    r"(\$|USD|EUR|GBP|CAD)\s?(\d{2,3}(?:,\d{3})|\d{2,3}k)\s*(?:USD|EUR|GBP|CAD)?\s*(?:(?:[-–—]|to|and)\s*(?:\$|USD|EUR|GBP|CAD)?\s?(\d{2,3}(?:,\d{3})|\d{2,3}k)\s*(?:USD|EUR|GBP|CAD)?)?\s*(?:/\s*(?:yr|year|annual|hr|hour)|per\s+(?:year|annum|hour))?",
     re.I,
 )
 EQUITY_RE = re.compile(r"\b(equity|stock options?|rsu|ownership stake|meaningful equity|competitive equity)\b", re.I)
@@ -322,6 +339,12 @@ class HybridClassifier:
         else:
             ct = "B2C" if re.search(r"\b(consumer|patient|student|shopper|creator|family)\b", txt, re.I) else "B2B"
             ct_conf = 0.65
+
+        # High-precision domain overrides for B2B logistics vs B2C social/health
+        if re.search(r"\b(freight|supply chain|customs|ocean shipping|trucking|enterprise|b2b|developer|api platform|database|observability)\b", txt, re.I):
+            ct, ct_conf = "B2B", max(ct_conf, 0.90)
+        elif re.search(r"\b(social network|online community|consumer app|dating app|women'?s health|patient care|pcOS)\b", txt, re.I):
+            ct, ct_conf = "B2C", max(ct_conf, 0.90)
 
         bm = "SaaS"
         for label, pat in BM_RULES:

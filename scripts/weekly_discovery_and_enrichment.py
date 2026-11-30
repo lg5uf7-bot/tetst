@@ -37,7 +37,7 @@ async def backfill_missing_richness() -> None:
 
         doms = [c["domain"] for c in batch]
         name_map = {c["domain"]: c["name"] for c in batch}
-        wd_socs, wd_fnds = await fetch_wikidata_batch(doms)
+        wd_socs, wd_fnds, _ = await fetch_wikidata_batch(doms)
         site_socs, site_fnds = await enrich_websites_founders_and_socials(doms, name_map, use_jina_fallback=True, jina_limit=15)
 
         now = utc_now_iso()
@@ -45,7 +45,7 @@ async def backfill_missing_richness() -> None:
         merged_f: dict[str, list[dict]] = defaultdict(list)
         for c in batch:
             d = c["domain"]
-            socs = clean_socials(list(c.get("socials") or []) + wd_socs.get(d, []) + site_socs.get(d, []))
+            socs = clean_socials(list(c.get("socials") or []) + wd_socs.get(d, []) + site_socs.get(d, []), domain=d, company_name=c["name"])
             if socs != list(c.get("socials") or []):
                 comp_updates.append({"domain": d, "name": c["name"], "website": c.get("website") or f"https://{d}", "socials": socs, "updated_at": now})
             merged_f[d].extend(wd_fnds.get(d, []))

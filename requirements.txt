@@ -1,4 +1,5 @@
 httpx>=0.27.0,<1.0.0
+curl_cffi>=0.7.0,<1.0.0
 rapidfuzz>=3.9.0,<4.0.0
 flashtext>=2.7,<3.0
 scikit-learn>=1.5.0,<2.0.0

@@ -13,6 +13,7 @@ import httpx
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from src.classifiers import HybridClassifier
 from src.enrich_founders_socials import (
     SOC_RE,
     clean_socials,
@@ -90,7 +91,7 @@ async def crawl_company_sites(companies: list[dict], max_sites: int = 2500) -> d
                 results[dom] = {
                     "liveness_status": status,
                     "cands": ucands,
-                    "socials": clean_socials(socs),
+                    "socials": clean_socials(socs, domain=dom, company_name=c.get("name", "")),
                     "meta_desc": meta_desc,
                 }
 
@@ -104,7 +105,7 @@ async def main_async() -> None:
     run_id = sb.start_run("02_discover_and_verify_ats")
     try:
         print("[1/5] Loading existing companies & verified boards from Supabase...")
-        comps = sb.select_all("companies", select="domain,name,website,description,is_hiring,liveness_status,team_size,socials,sources")
+        comps = sb.select_all("companies", select="domain,name,website,one_liner,description,industry_primary,customer_type,is_hiring,liveness_status,team_size,socials,sources")
         existing_boards = sb.select_all("ats_boards", select="domain,ats_provider,ats_slug")
         boarded_doms = {b["domain"] for b in existing_boards}
         taken_boards = {(b["ats_provider"], b["ats_slug"].lower()) for b in existing_boards}
@@ -247,16 +248,51 @@ async def main_async() -> None:
         founder_rows = []
         if new_companies:
             new_doms = list(new_companies.keys())
-            wd_socs, wd_fnds = await fetch_wikidata_batch(new_doms)
+            # Crawl homepages of newly discovered HN/CC startups for liveness + meta description + classify ML
+            new_crawl = await crawl_company_sites(list(new_companies.values()), max_sites=len(new_doms))
+            wd_socs, wd_fnds, wd_meta = await fetch_wikidata_batch(new_doms)
             site_socs, site_fnds = await enrich_websites_founders_and_socials(
                 new_doms,
                 {d: v["name"] for d, v in new_companies.items()},
                 use_jina_fallback=True,
                 jina_limit=15,
             )
+            clf = HybridClassifier()
+            train_rows = [
+                {
+                    "one_liner": c.get("one_liner") or "",
+                    "description": c.get("description") or "",
+                    "industry_raw": c.get("industry_primary") or "",
+                    "customer_type_raw": c.get("customer_type") or "",
+                }
+                for c in comps
+                if (c.get("description") or c.get("one_liner")) and c.get("industry_primary")
+            ]
+            # Map canonical labels back to INDUSTRY_MAP keys for quick training
+            rev_ind = {
+                "EnterpriseSaaS": "saas", "DevTools_Infra": "developer tools", "Cybersecurity": "cybersecurity",
+                "Fintech": "fintech", "Crypto_Web3": "crypto", "Healthcare_Bio": "healthcare",
+                "Consumer_Social": "consumer", "Ecommerce_Retail": "ecommerce", "Climate_Energy": "climate",
+                "Robotics_Hardware": "robotics", "EdTech_HR": "education", "PropTech_Logistics": "real estate",
+                "AI_ML": "artificial intelligence",
+            }
+            for tr in train_rows:
+                tr["industry_raw"] = rev_ind.get(tr["industry_raw"], "")
+            clf.fit_companies(train_rows)
+
             merged_f: dict[str, list[dict]] = defaultdict(list)
             for d, v in new_companies.items():
-                v["socials"] = clean_socials(wd_socs.get(d, []) + site_socs.get(d, []))
+                nc = new_crawl.get(d, {})
+                desc = nc.get("meta_desc") or ""
+                v["description"] = desc
+                v["liveness_status"] = nc.get("liveness_status") or "unknown"
+                v["liveness_checked_at"] = now
+                v["socials"] = clean_socials(wd_socs.get(d, []) + site_socs.get(d, []) + nc.get("socials", []), domain=d, company_name=v["name"])
+                wm = wd_meta.get(d, {})
+                if wm.get("year_founded"): v["year_founded"] = wm["year_founded"]
+                if wm.get("country"): v["country"] = wm["country"]
+                if wm.get("city"): v["city"] = wm["city"]
+                v.update(clf.classify_company(v))
                 merged_f[d].extend(wd_fnds.get(d, []))
                 merged_f[d].extend(site_fnds.get(d, []))
             valid_doms = set(comp_by_dom) | set(new_companies)

@@ -9,6 +9,14 @@ import xml.etree.ElementTree as ET
 import httpx
 
 
+def _clean_html(raw: str | None) -> str:
+    """Double-unescape HTML entities (&amp;mdash; -> &mdash; -> —) and strip tags."""
+    if not raw:
+        return ""
+    unesc = hl.unescape(hl.unescape(raw))
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", unesc)).strip()
+
+
 async def fetch_jobs_for_board(client: httpx.AsyncClient, prov: str, slug: str, dom: str) -> tuple[list[dict], str | None]:
     """
     Returns (normalized_jobs_list, error_string_or_None).
@@ -32,7 +40,7 @@ async def fetch_jobs_for_board(client: httpx.AsyncClient, prov: str, slug: str, 
                     return [], f"HTTP {r.status_code}"
                 r.raise_for_status()
                 for j in r.json().get("jobs", []):
-                    txt = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", hl.unescape(j.get("content") or ""))).strip()
+                    txt = _clean_html(j.get("content"))
                     depts = [d.get("name") for d in (j.get("departments") or []) if d.get("name")]
                     jobs.append({
                         "ext_id": str(j.get("id")), "provider": prov, "slug": slug, "domain": dom,
@@ -115,17 +123,53 @@ async def fetch_jobs_for_board(client: httpx.AsyncClient, prov: str, slug: str, 
                 if r.status_code in (404, 410):
                     return [], f"HTTP {r.status_code}"
                 r.raise_for_status()
-                if isinstance(r.json(), list):
-                    for j in r.json():
-                        loc = (j.get("workLocation") or {}).get("label") or ""
-                        wp = "remote" if "remote" in loc.lower() else "unknown"
-                        jobs.append({
-                            "ext_id": str(j.get("uuid") or j.get("id")), "provider": prov, "slug": slug, "domain": dom,
-                            "title": j.get("name") or "", "department": (j.get("department") or {}).get("label") or "", "team": "",
-                            "location": loc, "apply_url": j.get("url") or f"https://ats.rippling.com/{slug}/jobs/{j.get('uuid')}",
-                            "workplace_type": wp, "description_text": "", "raw_comp": None,
-                        })
-                return jobs, None
+                items = r.json() if isinstance(r.json(), list) else []
+                dsem = asyncio.Semaphore(8)
+
+                async def fetch_rippling_detail(j: dict) -> dict:
+                    uid = str(j.get("uuid") or j.get("id") or "")
+                    loc = (j.get("workLocation") or {}).get("label") or ""
+                    wp = "remote" if "remote" in loc.lower() else "unknown"
+                    desc = ""
+                    raw_comp = None
+                    if uid:
+                        async with dsem:
+                            try:
+                                dr = await client.get(
+                                    f"https://api.rippling.com/platform/api/ats/v1/board/{slug}/jobs/{uid}",
+                                    timeout=12,
+                                )
+                                if dr.status_code == 200:
+                                    det = dr.json()
+                                    dobj = det.get("description") or {}
+                                    if isinstance(dobj, dict):
+                                        desc = _clean_html(" ".join(filter(None, [dobj.get("role"), dobj.get("company"), dobj.get("requirements"), dobj.get("benefits")])))
+                                    elif isinstance(dobj, str):
+                                        desc = _clean_html(dobj)
+                                    wlocs = det.get("workLocations") or []
+                                    if wlocs and isinstance(wlocs, list):
+                                        loc = loc or ", ".join(filter(None, [wlocs[0].get("city"), wlocs[0].get("state"), wlocs[0].get("country")]))
+                                    pr = det.get("payRangeDetails")
+                                    if isinstance(pr, list) and pr:
+                                        p0 = pr[0]
+                                        if p0.get("rangeStart") or p0.get("rangeEnd"):
+                                            raw_comp = {
+                                                "min": p0.get("rangeStart"),
+                                                "max": p0.get("rangeEnd"),
+                                                "currency": p0.get("currency") or "USD",
+                                                "interval": (p0.get("frequency") or "year").lower(),
+                                            }
+                            except Exception:
+                                pass
+                    return {
+                        "ext_id": uid, "provider": prov, "slug": slug, "domain": dom,
+                        "title": j.get("name") or "", "department": (j.get("department") or {}).get("label") or "", "team": "",
+                        "location": loc, "apply_url": j.get("url") or f"https://ats.rippling.com/{slug}/jobs/{uid}",
+                        "workplace_type": wp, "description_text": desc, "raw_comp": raw_comp,
+                    }
+
+                jobs = await asyncio.gather(*(fetch_rippling_detail(j) for j in items))
+                return list(jobs), None
 
             if prov == "bamboohr":
                 r = await client.get(f"https://{slug}.bamboohr.com/careers/list", headers={"Accept": "application/json"}, timeout=15)
@@ -168,7 +212,7 @@ async def fetch_jobs_for_board(client: httpx.AsyncClient, prov: str, slug: str, 
                 r.raise_for_status()
                 root = ET.fromstring(r.text)
                 for it in root.findall(".//item"):
-                    txt = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", hl.unescape(it.findtext("description") or ""))).strip()
+                    txt = _clean_html(it.findtext("description"))
                     jobs.append({
                         "ext_id": it.findtext("guid") or it.findtext("link") or "", "provider": prov, "slug": slug, "domain": dom,
                         "title": it.findtext("title") or "", "department": "", "team": "", "location": "",
@@ -183,7 +227,7 @@ async def fetch_jobs_for_board(client: httpx.AsyncClient, prov: str, slug: str, 
                 r.raise_for_status()
                 root = ET.fromstring(r.text)
                 for pos in root.findall(".//position"):
-                    txt = " ".join(re.sub(r"<[^>]+>", " ", hl.unescape(d.findtext("value") or "")) for d in pos.findall(".//jobDescription"))
+                    txt = " ".join(_clean_html(d.findtext("value")) for d in pos.findall(".//jobDescription"))
                     jobs.append({
                         "ext_id": pos.findtext("id") or "", "provider": prov, "slug": slug, "domain": dom,
                         "title": pos.findtext("name") or "", "department": pos.findtext("department") or "", "team": "",
@@ -218,7 +262,7 @@ async def fetch_jobs_for_board(client: httpx.AsyncClient, prov: str, slug: str, 
                     wp = (j.get("workplace_type") or "unknown").lower()
                     if wp not in ("remote", "hybrid", "onsite"):
                         wp = "unknown"
-                    txt = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", hl.unescape(j.get("description") or ""))).strip()
+                    txt = _clean_html(j.get("description"))
                     jobs.append({
                         "ext_id": str(j.get("id")), "provider": prov, "slug": slug, "domain": dom,
                         "title": j.get("title") or "", "department": (j.get("department") or {}).get("name") or "", "team": "",
@@ -234,7 +278,7 @@ async def fetch_jobs_for_board(client: httpx.AsyncClient, prov: str, slug: str, 
                 r.raise_for_status()
                 for j in r.json().get("offers", []):
                     wp = "remote" if j.get("remote") else ("hybrid" if j.get("hybrid") else ("onsite" if j.get("on_site") else "unknown"))
-                    txt = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", hl.unescape(j.get("description") or ""))).strip()
+                    txt = _clean_html(j.get("description"))
                     jobs.append({
                         "ext_id": str(j.get("id")), "provider": prov, "slug": slug, "domain": dom,
                         "title": j.get("title") or "", "department": j.get("department") or "", "team": "",

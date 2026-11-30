@@ -62,11 +62,35 @@ def canonical_root_domain(url_or_domain: str | None) -> str:
     return root
 
 
+def _parse_city_country(loc_str: str) -> tuple[str, str]:
+    """Extract clean (city, country) from YC/Speedrun location strings."""
+    if not loc_str:
+        return "", ""
+    first = loc_str.split(";")[0].strip()
+    parts = [p.strip() for p in first.split(",") if p.strip()]
+    if not parts:
+        return "", ""
+    city = parts[0][:80]
+    last = parts[-1]
+    us_states = {"CA", "NY", "MA", "TX", "WA", "IL", "CO", "FL", "GA", "NC", "PA", "NJ", "VA", "UT", "AZ", "OR", "MN", "OH", "MI", "MD", "DC", "California", "New York", "Massachusetts", "Texas", "Washington", "Delaware"}
+    if len(parts) == 1:
+        return city, ""
+    if last in us_states or last.upper() in ("USA", "US", "UNITED STATES"):
+        return city, "United States"
+    return city, last.title()[:80]
+
+
 def fetch_yc_oss(client: httpx.Client) -> list[dict]:
     data = client.get("https://yc-oss.github.io/api/companies/all.json", timeout=30).json()
     out = []
     for c in data:
         dom = canonical_root_domain(c.get("website"))
+        city, country = _parse_city_country(c.get("all_locations") or "")
+        yr = None
+        batch = c.get("batch") or ""
+        bm = re.search(r"\b(20\d{2}|19\d{2})\b", batch)
+        if bm:
+            yr = int(bm.group(1))
         out.append({
             "source": "yc_oss",
             "source_id": str(c.get("slug") or c.get("id")),
@@ -81,11 +105,14 @@ def fetch_yc_oss(client: httpx.Client) -> list[dict]:
             "tags": list(c.get("tags") or []),
             "stage": c.get("stage") or "",
             "team_size": c.get("team_size"),
+            "year_founded": yr,
+            "country": country,
+            "city": city,
             "is_hiring": c.get("isHiring"),
             "nonprofit": bool(c.get("nonprofit")),
             "status": c.get("status") or "Active",
             "location": c.get("all_locations") or "",
-            "batch": c.get("batch") or "",
+            "batch": batch,
         })
     return out
 
@@ -111,6 +138,9 @@ def fetch_500_direct(client: httpx.Client) -> list[dict]:
         stage_obj = c.get("stage")
         stage = stage_obj.get("name") if isinstance(stage_obj, dict) else (stage_obj or "")
         li = (org.get("companyLinkedIn") or "").strip()
+        co_op = org.get("countryOfOperation") or org.get("country") or {}
+        country_raw = (co_op.get("name") or "") if isinstance(co_op, dict) else str(co_op or "")
+        country = "United States" if country_raw.strip().upper() in ("USA", "US", "UNITED STATES") else country_raw.strip().title()
         out.append({
             "source": "500_direct",
             "source_id": str(c.get("id") or org.get("id") or ""),
@@ -124,7 +154,7 @@ def fetch_500_direct(client: httpx.Client) -> list[dict]:
             "customer_type_raw": ct,
             "tags": inds,
             "stage": stage,
-            "country": (org.get("country") or {}).get("name") if isinstance(org.get("country"), dict) else "",
+            "country": country[:80],
             "socials": [li] if li else [],
         })
     return out
@@ -178,6 +208,7 @@ def fetch_speedrun_direct(client: httpx.Client) -> tuple[list[dict], dict[str, l
                         "source": "speedrun_faces",
                         "confidence": 0.98,
                     })
+            city, country = _parse_city_country(c.get("location") or "")
             out.append({
                 "source": "speedrun_direct",
                 "source_id": sid,
@@ -190,6 +221,8 @@ def fetch_speedrun_direct(client: httpx.Client) -> tuple[list[dict], dict[str, l
                 "tags": [t.get("name") if isinstance(t, dict) else str(t) for t in (c.get("industries") or c.get("categories") or c.get("tags") or [])],
                 "team_size": c.get("teamSize"),
                 "stage": c.get("cohort") or "",
+                "country": country,
+                "city": city,
             })
     return out, dict(faces_by_name)
 
@@ -431,6 +464,7 @@ def merge_canonical_companies(yc: list[dict], g500: list[dict], speedrun: list[d
                 "customer_type_raw": rec.get("customer_type_raw") or "",
                 "tags": list(rec.get("tags") or []),
                 "stage": rec.get("stage") or "",
+                "year_founded": rec.get("year_founded"),
                 "team_size": rec.get("team_size"),
                 "total_raised": rec.get("total_raised"),
                 "country": rec.get("country") or "",
@@ -455,6 +489,12 @@ def merge_canonical_companies(yc: list[dict], g500: list[dict], speedrun: list[d
                 cur["customer_type_raw"] = rec["customer_type_raw"]
             if not cur["stage"] and rec.get("stage"):
                 cur["stage"] = rec["stage"]
+            if not cur["year_founded"] and rec.get("year_founded"):
+                cur["year_founded"] = rec["year_founded"]
+            if not cur["country"] and rec.get("country"):
+                cur["country"] = rec["country"]
+            if not cur["city"] and rec.get("city"):
+                cur["city"] = rec["city"]
             if not cur["team_size"] and rec.get("team_size"):
                 cur["team_size"] = rec["team_size"]
             if not cur["total_raised"] and rec.get("total_raised"):
