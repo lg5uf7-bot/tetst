@@ -1,0 +1,68 @@
+name: "01 - Discover Daily (System 1: Startups + Sub-Agents + ATS)"
+
+on:
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "Number of new YC startups to process"
+        required: false
+        default: "20"
+      slugs:
+        description: "Optional comma-separated YC slugs (e.g. posthog,stripe,resend)"
+        required: false
+        default: ""
+      mode:
+        description: "Output mode: csv | supabase | both"
+        required: false
+        default: "both"
+
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run Daily Discovery
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          TINYFISH_API_KEY: ${{ secrets.TINYFISH_API_KEY }}
+          MONID_API_KEY: ${{ secrets.MONID_API_KEY }}
+          CONTEXT_DEV_API_KEY: ${{ secrets.CONTEXT_DEV_API_KEY }}
+          TAVILY_API_KEY: ${{ secrets.TAVILY_API_KEY }}
+          FIRECRAWL_API_KEY: ${{ secrets.FIRECRAWL_API_KEY }}
+          JINA_API_KEY: ${{ secrets.JINA_API_KEY }}
+          SERPER_API_KEY: ${{ secrets.SERPER_API_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          MODE="${{ github.event.inputs.mode || 'both' }}"
+          if [ -z "$SUPABASE_URL" ] && [ "$MODE" != "csv" ]; then
+            echo "SUPABASE_URL not set -> falling back to csv mode"
+            MODE="csv"
+          fi
+          ARGS="--limit ${{ github.event.inputs.limit || '20' }} --mode $MODE"
+          if [ -n "${{ github.event.inputs.slugs }}" ]; then
+            ARGS="$ARGS --slugs ${{ github.event.inputs.slugs }}"
+          fi
+          python scripts/discover_daily.py $ARGS
+
+      - name: Upload CSV Exports Artifact
+        if: always() && hashFiles('exports/*.csv') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: startup-jobs-v3-exports
+          path: exports/*.csv
+          retention-days: 14

@@ -1,0 +1,43 @@
+name: "02 - Refresh Due (System 2: Zero-LLM Jobs + Hash-Gated Stale)"
+
+on:
+  schedule:
+    - cron: "0 */12 * * *" # Jobs refresh every 12h (0 LLM calls)
+  workflow_dispatch:
+    inputs:
+      run_stale:
+        description: "Also run hash-gated startup/founder refresh (true/false)"
+        required: false
+        default: "false"
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Refresh Due Jobs (0 LLM) & Optional Stale Check
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          TINYFISH_API_KEY: ${{ secrets.TINYFISH_API_KEY }}
+          MONID_API_KEY: ${{ secrets.MONID_API_KEY }}
+          CONTEXT_DEV_API_KEY: ${{ secrets.CONTEXT_DEV_API_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ "${{ github.event.inputs.run_stale }}" = "true" ] || [ "$(date +%u)" = "7" ]; then
+            python scripts/refresh_due.py --jobs --stale
+          else
+            python scripts/refresh_due.py --jobs
+          fi

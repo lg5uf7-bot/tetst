@@ -1,0 +1,9 @@
+.env
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+exports/
+*.sqlite
+*.db
+.pytest_cache/

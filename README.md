@@ -1,37 +1,40 @@
-# Startup Jobs Intelligence v2 (Clean-Slate Gold Pipeline)
+# Startup Jobs Intelligence v3 (Pydantic AI + `ats-scrapers`)
 
-A zero-legacy (`no all.json`), high-precision (`90–99%`), continuously growing startup & jobs intelligence pipeline backed by **Supabase Postgres** and **GitHub Actions**.
+Lean, free-first startup, founder/CEO, and jobs intelligence pipeline:
+- **System 1 (`scripts/discover_daily.py`):** Seeds from YC (`yc-oss` + YC `data-page`), runs 3 bounded **`Pydantic AI`** sub-agents (`StartupClassification`, `ATSCareersDecision` fallback, `FoundersOutput`), pulls live jobs via **`kalil0321/ats-scrapers`**, flags native website career pages (`careers_type='custom_website'`) without brittle HTML scraping, and queues ambiguous ATS matches (`50–89`) to `ats_review_queue`.
+- **System 2 (`scripts/refresh_due.py`):**
+  - `--jobs`: **0 LLM calls** — polls verified ATS boards every 12h, diffs `content_hash`, and applies grace-period closure (`missed_runs_count >= 2`).
+  - `--stale`: **Hash-gated** — only calls LLM if homepage/YC `content_hash` changed or `current_ceo` is missing.
 
-## Architecture
+## GitHub Secrets / `.env` Keys
 
-- **Pure Direct Startup Sources (`src/sources.py`)**
-  - `yc-oss` (`isHiring`, tags, stage, locations) + `ycombinator.com/companies/{slug}` (`founders` + `socials`)
-  - `500.co/api/startups` (`companyLinkedIn`, business model, stage, country)
-  - `a16z Speedrun` (`SR001–SR007` + embedded `faces[]` founders)
-  - `Alchemist Accelerator` (paginated JSON:API)
-  - `HN Who Is Hiring` (last 6 monthly threads)
-  - `SEC Form D` (`primary_doc.xml` + `<relatedPersonInfo>` Executive Officers)
-  - `Common Crawl` (auto-discovers latest `CC-MAIN-*` index via `collinfo.json`)
-- **Strict 1-to-1 ATS Verification (`src/validators.py`)**
-  - Database-enforced `domain` PK + `UNIQUE (ats_provider, ats_slug)` in `ats_boards`
-  - Blocks `.edu` / `.gov` / `.mil` domains, checks backlinks & fuzzy brand ownership (`>= 55` score)
-- **Full Job Descriptions + ML Enrichment (`src/ats_adapters.py`, `src/classifiers.py`)**
-  - 12 ATS adapters (`ashby`, `greenhouse`, `lever` US+EU, `rippling`, `workable`, `bamboohr`, `smartrecruiters`, `breezy`, `pinpoint`, `recruitee`, `personio`, `teamtailor`)
-  - Stores **both** `short_summary` AND full `description_text` + `content_hash` (skips unchanged jobs on daily sync)
-  - Leak-free `CalibratedClassifierCV(LinearSVC)` (`industry_primary`, `customer_type`), `LogisticRegression` (`role_family`), case-sensitive `FlashText` (`skills[]`), strict `workplace_type`, `experience_level`, `salary_min`/`salary_max`, `offers_equity`
-  - Logs `job_events` (`opened`, `reopened`, `closed`, `salary_changed`, `updated`) and aggregates `open_jobs_count`, `hiring_velocity_7d`, `tech_stack_inferred`, `median_salary_usd`, `remote_ratio` on `companies`
-- **5-Layer `$0` Founders & Socials (`src/enrich_founders_socials.py`)**
-  - `yc_page` -> `speedrun_faces` -> `500_direct` -> `sec_form_d` -> `wikidata_sparql` -> website `JSON-LD` + `/about`/`/team` + `r.jina.ai` fallback
+| Key | Required? | Purpose & Free Tier |
+| :--- | :--- | :--- |
+| `GEMINI_API_KEY` | **Recommended (1 of 2 AI keys)** | Primary LLM via Google AI Studio (`gemini-2.5-flash`, ~1,500 RPD free, no card) |
+| `OPENROUTER_API_KEY` | **Alternative / Fallback** | OpenRouter `:free` models (`google/gemini-2.5-flash-lite:free`, 50 RPD free) |
+| `SUPABASE_URL` & `SUPABASE_SERVICE_ROLE_KEY` | **Only for Supabase mode** | Needed for `--mode supabase` / `both` and `refresh_due.py` (`--mode csv` needs 0 DB keys) |
+| `TINYFISH_API_KEY` | Optional (free) | TinySearch (500/hr) + TinyFetch (1,000 URLs/day) forever free |
+| `MONID_API_KEY` | Optional (free) | `/free/linkedin/search` ($0) + $1 signup credit |
+| `CONTEXT_DEV_API_KEY` | Optional (free) | 1,000 credits/month (company + people search) |
+| `TAVILY_API_KEY` | Optional (free) | 1,000 searches/month |
+| `FIRECRAWL_API_KEY` | Optional (free) | 1,000 scrapes/month |
+| `JINA_API_KEY` | Optional | Keyless works at 20 RPM; key unlocks 500 RPM + 10M free tokens |
+| `SERPER_API_KEY` | Optional | 2,500 one-time free Google queries (last-resort dork fallback) |
+| `GITHUB_TOKEN` | Auto in GitHub Actions | Raises GitHub org lookup limit from 60/hr to 5,000/hr |
 
-## Setup
+*Zero-key built-ins that always run automatically:* `yc-oss`, YC `data-page`, `kalil0321/ats-scrapers`, local `curl_cffi`/`selectolax`/`trafilatura`/`extruct`, `Wikipedia REST`, `Jina Reader` (keyless), and `Veezee` (auto-minted 200 cr/day per IP).
 
-1. **Apply Clean-Slate Schema in Supabase (`supabase_v2_schema.sql`)**
-   - In Supabase SQL Editor (or after dropping legacy v1 tables if wiping), execute `supabase_v2_schema.sql`.
-2. **GitHub Secrets** (same names as Phase 1 — IPv4 HTTPS PostgREST):
-   - `SUPABASE_URL`
-   - `SUPABASE_SERVICE_ROLE_KEY`
-3. **Run Initial Load**
-   - GitHub Actions -> **01 Initial Gold Seed (Clean Slate v2)** -> Run workflow (`all_in_one`).
-4. **Automated Schedules**
-   - `02 Daily Job Sync & Velocity Delta`: runs daily at `06:00 UTC`.
-   - `03 Weekly Discovery & Founder Enrichment`: runs Sundays at `04:00 UTC`.
+## Quick Start
+
+```bash
+pip install -r requirements.txt
+cp .env.example .env
+
+# Local CSV test on 5 startups (works even with 0 keys!)
+python scripts/discover_daily.py --slugs posthog,supabase,resend,vanta,stripe --mode csv
+
+# Local or GitHub Actions run for 20 new YC startups -> Supabase + CSV
+python scripts/discover_daily.py --limit 20 --mode both
+```
+
+Run `supabase_v3_schema.sql` once in your Supabase SQL Editor before using `--mode supabase` or `02_refresh_due.yml`.
