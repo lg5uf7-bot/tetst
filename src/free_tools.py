@@ -1,4 +1,4 @@
-"""Free-first waterfall tools for Discovery & Sub-Agents (zero Hunter/Derrick)."""
+"""Free-first waterfall tools for Discovery & Sub-Agents (v3.2: Socials, Emails, OSS, LinkedIn Profiles)."""
 
 from __future__ import annotations
 
@@ -35,6 +35,9 @@ ROLE_WORDS_RE = re.compile(
     re.I,
 )
 
+EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
+BAD_EMAIL_DOMAINS = {"example.com", "sentry.io", "wixpress.com", "schema.org", "w3.org"}
+
 
 def clean_domain(url: str | None) -> str:
     if not url:
@@ -50,6 +53,59 @@ def sha256_text(text: str) -> str:
     return hashlib.sha256((text or "").encode("utf-8", errors="ignore")).hexdigest()[:24]
 
 
+def classify_social_url(url: str, allow_personal: bool = False) -> tuple[str, str] | None:
+    """Normalize and filter out status tweets, share intents, and domain-suffix collisions (e.g. *box.com)."""
+    if not url:
+        return None
+    u = url.strip().split("#")[0].split("?")[0].rstrip("/")
+    low = u.lower()
+    if not low.startswith("http"):
+        return None
+    if "/status/" in low or "/intent/" in low or "/share" in low or "/sharer" in low:
+        return None
+
+    parsed = urlparse(u)
+    host = (parsed.netloc or "").lower().split(":")[0]
+    if host.startswith("www."):
+        host = host[4:]
+    path = parsed.path.strip("/")
+
+    if host == "linkedin.com" or host.endswith(".linkedin.com"):
+        if path.startswith("company/") or (allow_personal and path.startswith("in/")):
+            return ("linkedin", u)
+        return None
+    if host in ("x.com", "twitter.com", "mobile.twitter.com"):
+        handle = path.split("/")[0].lower() if path else ""
+        if handle and handle not in ("home", "explore", "search", "i", "intent", "share", "hashtag"):
+            return ("x", f"https://x.com/{handle}")
+        return None
+    if host == "github.com":
+        seg = path.split("/")[0].lower() if path else ""
+        if seg and seg not in ("features", "pricing", "enterprise", "about", "login", "signup", "topics", "explore"):
+            return ("github", f"https://github.com/{path.split('/')[0]}")
+        return None
+    if host in ("youtube.com", "m.youtube.com", "youtu.be"):
+        if any(path.startswith(p) for p in ("@", "c/", "channel/", "user/")):
+            return ("youtube", u)
+        return None
+    if host in ("discord.gg", "discord.com") and (host == "discord.gg" or path.startswith("invite/")):
+        return ("discord", u)
+    if host == "instagram.com":
+        seg = path.split("/")[0].lower() if path else ""
+        if seg and seg not in ("p", "reel", "explore", "accounts"):
+            return ("instagram", f"https://instagram.com/{seg}")
+        return None
+    if host == "tiktok.com" and path.startswith("@"):
+        return ("tiktok", u)
+    if host == "crunchbase.com" and path.startswith("organization/"):
+        return ("crunchbase", u)
+    if host == "wellfound.com" and path.startswith("company/"):
+        return ("wellfound", u)
+    if host.endswith(".substack.com") and allow_personal:
+        return ("substack", u)
+    return None
+
+
 class FreeToolkit:
     """Bounded, async-safe toolkit holding free API clients & per-run state."""
 
@@ -58,7 +114,7 @@ class FreeToolkit:
         self.http = httpx.AsyncClient(
             timeout=20.0,
             follow_redirects=True,
-            headers={"User-Agent": "StartupJobsIntel/3.0 (+https://github.com)"},
+            headers={"User-Agent": "StartupJobsIntel/3.2 (+https://github.com)"},
         )
         self.curl = CurlAsyncSession(impersonate="chrome", timeout=20)
         self._veezee_key: str | None = None
@@ -94,20 +150,37 @@ class FreeToolkit:
             for f in comp.get("founders") or []:
                 if not isinstance(f, dict) or not f.get("full_name"):
                     continue
+                social_map: dict[str, str] = {}
+                if f.get("linkedin_url"):
+                    social_map["linkedin"] = str(f["linkedin_url"]).strip()
+                if f.get("twitter_url"):
+                    c = classify_social_url(str(f["twitter_url"]), allow_personal=True)
+                    social_map["x"] = c[1] if c else str(f["twitter_url"]).strip()
                 founders.append(
                     {
                         "full_name": f.get("full_name", "").strip(),
                         "title": f.get("title") or "Founder",
-                        "linkedin_url": f.get("linkedin_url") or "",
-                        "twitter_url": f.get("twitter_url") or "",
+                        "social_links": social_map,
+                        "linkedin_url": social_map.get("linkedin", ""),
+                        "twitter_url": social_map.get("x", ""),
                         "bio": (f.get("founder_bio") or "").strip(),
                         "source": "yc_data_page",
                     }
                 )
+
+            comp_socials: dict[str, str] = {}
+            for k_yc, k_out in (("linkedin_url", "linkedin"), ("twitter_url", "x"), ("github_url", "github"), ("cb_url", "crunchbase")):
+                val = comp.get(k_yc)
+                if val:
+                    c = classify_social_url(str(val))
+                    if c:
+                        comp_socials[k_out] = c[1]
+
             return {
                 "yc_url": url,
                 "founders": founders,
                 "github_url": comp.get("github_url") or "",
+                "company_socials": comp_socials,
                 "year_founded": comp.get("year_founded"),
                 "team_size": comp.get("team_size"),
                 "long_description": (comp.get("long_description") or "").strip(),
@@ -118,7 +191,7 @@ class FreeToolkit:
             return {}
 
     async def fetch_site_local(self, url: str) -> dict[str, Any]:
-        """Fast local browser-impersonated HTML fetch + markdown + JSON-LD + careers/team signals."""
+        """Fast local browser-impersonated HTML fetch + markdown + JSON-LD + clean socials + emails."""
         try:
             r = await self.curl.get(url, allow_redirects=True)
             html_bytes = r.content[:1_500_000]
@@ -144,14 +217,20 @@ class FreeToolkit:
         if len(extracted_md) < 120 and tree.body:
             extracted_md = tree.body.text(separator="\n", strip=True)
 
-        # Extract links (careers, github, linkedin, x/twitter)
         careers_links: list[str] = []
-        social_links: list[str] = []
+        social_map: dict[str, str] = {}
+        emails: list[str] = []
         github_org = ""
+
         for a in tree.css("a[href]"):
             href = (a.attributes.get("href") or "").strip()
             txt = (a.text(strip=True) or "").lower()
-            if not href or href.startswith("#") or href.startswith("mailto:"):
+            if not href or href.startswith("#"):
+                continue
+            if href.lower().startswith("mailto:"):
+                em = href[7:].split("?")[0].strip().lower()
+                if EMAIL_RE.match(em) and em.split("@")[-1] not in BAD_EMAIL_DOMAINS and em not in emails:
+                    emails.append(em)
                 continue
             abs_u = urljoin(final_url, href)
             low_u = abs_u.lower()
@@ -160,16 +239,21 @@ class FreeToolkit:
             ):
                 if abs_u not in careers_links:
                     careers_links.append(abs_u)
-            if "github.com/" in low_u and not github_org:
-                m = re.search(r"github\.com/([A-Za-z0-9_.-]+)", abs_u)
-                if m and m.group(1).lower() not in ("features", "pricing", "enterprise", "about", "login", "signup"):
-                    github_org = m.group(1)
-            if any(s in low_u for s in ("linkedin.com/company/", "twitter.com/", "x.com/")):
-                if abs_u not in social_links:
-                    social_links.append(abs_u)
 
-        # JSON-LD people extraction
-        jsonld_people: list[dict[str, str]] = []
+            cls = classify_social_url(abs_u, allow_personal=False)
+            if cls:
+                plat, norm_u = cls
+                social_map.setdefault(plat, norm_u)
+                if plat == "github" and not github_org:
+                    github_org = norm_u.rstrip("/").split("/")[-1]
+
+        # Also catch plain-text emails on page
+        for em in EMAIL_RE.findall(extracted_md[:4000]):
+            eml = em.lower()
+            if eml.split("@")[-1] not in BAD_EMAIL_DOMAINS and not eml.endswith((".png", ".jpg", ".svg")) and eml not in emails:
+                emails.append(eml)
+
+        jsonld_people: list[dict[str, Any]] = []
         try:
             data = extruct.extract(html_str, base_url=final_url, syntaxes=["json-ld"])
             for item in data.get("json-ld") or []:
@@ -177,8 +261,7 @@ class FreeToolkit:
         except Exception:
             pass
 
-        # DOM team card extraction (NEVER on homepage "" to avoid testimonial bleed)
-        dom_people: list[dict[str, str]] = []
+        dom_people: list[dict[str, Any]] = []
         path = urlparse(final_url).path.strip("/").lower()
         if path:
             dom_people = self._extract_dom_team_cards(tree, final_url)
@@ -192,14 +275,15 @@ class FreeToolkit:
             "markdown": extracted_md[:8000],
             "content_hash": sha256_text(extracted_md[:6000]),
             "careers_links": careers_links[:25],
-            "social_links": social_links[:15],
+            "social_map": social_map,
+            "emails": emails[:5],
             "github_org": github_org,
             "jsonld_people": jsonld_people,
             "dom_people": dom_people,
             "raw_html_head": html_str[:250_000],
         }
 
-    def _collect_jsonld_people(self, node: Any, out: list[dict[str, str]], parent_key: str = "") -> None:
+    def _collect_jsonld_people(self, node: Any, out: list[dict[str, Any]], parent_key: str = "") -> None:
         if isinstance(node, list):
             for x in node:
                 self._collect_jsonld_people(x, out, parent_key=parent_key)
@@ -210,10 +294,19 @@ class FreeToolkit:
         if "person" in t and node.get("name"):
             jt = str(node.get("jobTitle") or ("Founder" if parent_key in ("founder", "founders") else "")).strip()
             if parent_key in ("founder", "founders") or (jt and ROLE_WORDS_RE.search(jt)):
+                smap: dict[str, str] = {}
+                for su in (node.get("sameAs") or []) if isinstance(node.get("sameAs"), list) else [node.get("sameAs")]:
+                    if isinstance(su, str):
+                        c = classify_social_url(su, allow_personal=True)
+                        if c:
+                            smap[c[0]] = c[1]
                 out.append(
                     {
                         "full_name": str(node.get("name")).strip(),
                         "title": jt or "Founder",
+                        "social_links": smap,
+                        "linkedin_url": smap.get("linkedin", ""),
+                        "twitter_url": smap.get("x", ""),
                         "source": "extruct_jsonld",
                     }
                 )
@@ -221,12 +314,16 @@ class FreeToolkit:
             if k in node:
                 self._collect_jsonld_people(node[k], out, parent_key=k)
 
-    def _extract_dom_team_cards(self, tree: LexborHTMLParser, base_url: str) -> list[dict[str, str]]:
-        people: list[dict[str, str]] = []
+    def _extract_dom_team_cards(self, tree: LexborHTMLParser, base_url: str) -> list[dict[str, Any]]:
+        people: list[dict[str, Any]] = []
         seen: set[str] = set()
+        bad_headings = {
+            "our leadership", "our team", "leadership", "executive team",
+            "management team", "meet the team", "about us", "advisors", "board of directors",
+        }
         for el in tree.css("p, span, div, h3, h4, small"):
             txt = (el.text(strip=True) or "").strip()
-            if not txt or len(txt) > 90 or not ROLE_WORDS_RE.search(txt):
+            if not txt or len(txt) > 65 or not ROLE_WORDS_RE.search(txt):
                 continue
             if re.search(r"founder of\s+[A-Z]", txt):
                 continue
@@ -238,10 +335,8 @@ class FreeToolkit:
                 continue
             if '"' in txt or "“" in txt or "”" in txt:
                 continue
-            # Look for short Person Name in sibling/heading inside parent or grandparent
             container = parent.parent or parent
             cand_name = ""
-            bad_headings = {"our leadership", "our team", "leadership", "executive team", "management team", "meet the team", "about us", "advisors", "board of directors"}
             for h in container.css("h2, h3, h4, h5, strong, a"):
                 ht = (h.text(strip=True) or "").strip()
                 if ht.lower() in bad_headings or any(bw in ht.lower() for bw in ("strategy", "committee", "department", "leadership", "management")):
@@ -251,23 +346,22 @@ class FreeToolkit:
                     if 2 <= len(words) <= 4 and all(w[0].isupper() for w in words if w.isalpha()):
                         cand_name = ht
                         break
-            if not cand_name or cand_name.lower() in seen or len(txt) > 65:
+            if not cand_name or cand_name.lower() in seen:
                 continue
             seen.add(cand_name.lower())
-            li = ""
-            tw = ""
+            smap: dict[str, str] = {}
             for a in container.css("a[href]"):
                 href = (a.attributes.get("href") or "").strip()
-                if "linkedin.com/in/" in href.lower():
-                    li = href
-                elif "twitter.com/" in href.lower() or "x.com/" in href.lower():
-                    tw = href
+                c = classify_social_url(href, allow_personal=True)
+                if c:
+                    smap[c[0]] = c[1]
             people.append(
                 {
                     "full_name": cand_name,
                     "title": txt,
-                    "linkedin_url": li,
-                    "twitter_url": tw,
+                    "social_links": smap,
+                    "linkedin_url": smap.get("linkedin", ""),
+                    "twitter_url": smap.get("x", ""),
                     "evidence_url": base_url,
                     "source": "dom_team_card",
                 }
@@ -291,14 +385,20 @@ class FreeToolkit:
                 if expected_domain and blog and expected_domain not in blog:
                     return {}
                 rr = await self.http.get(
-                    f"https://api.github.com/orgs/{cand}/repos?sort=stars&per_page=5", headers=headers
+                    f"https://api.github.com/orgs/{cand}/repos?sort=stars&per_page=10", headers=headers
                 )
                 repos = rr.json() if rr.status_code == 200 else []
-                top_stars = sum(int(x.get("stargazers_count") or 0) for x in repos[:3]) if isinstance(repos, list) else 0
-                langs = list(dict.fromkeys(x.get("language") for x in repos if isinstance(x, dict) and x.get("language")))
+                public_repos = [x for x in repos if isinstance(x, dict) and not x.get("fork")]
+                total_stars = sum(int(x.get("stargazers_count") or 0) for x in public_repos)
+                has_oss_license = any(bool(x.get("license")) for x in public_repos)
+                langs = list(dict.fromkeys(x.get("language") for x in public_repos if x.get("language")))
+                login = org.get("login") or cand
                 return {
-                    "github_org": org.get("login") or cand,
-                    "github_stars": top_stars,
+                    "github_org": login,
+                    "github_url": f"https://github.com/{login}",
+                    "github_stars": total_stars,
+                    "public_repos_count": len(public_repos),
+                    "is_open_source": (total_stars >= 10) or (len(public_repos) >= 1 and has_oss_license),
                     "languages": langs[:6],
                     "blog": org.get("blog") or "",
                 }
@@ -306,18 +406,11 @@ class FreeToolkit:
             pass
         return {}
 
-    async def fetch_wikipedia_founders(self, company_name: str, domain: str) -> list[dict[str, str]]:
-        """Resolve exact enwiki page via Wikidata/Wikipedia search and extract strict founder/CEO lines."""
+    async def fetch_wikipedia_founders(self, company_name: str, domain: str) -> list[dict[str, Any]]:
         try:
             r = await self.http.get(
                 "https://en.wikipedia.org/w/api.php",
-                params={
-                    "action": "query",
-                    "list": "search",
-                    "srsearch": f'"{company_name}"',
-                    "srlimit": 3,
-                    "format": "json",
-                },
+                params={"action": "query", "list": "search", "srsearch": f'"{company_name}"', "srlimit": 3, "format": "json"},
             )
             if r.status_code != 200:
                 return []
@@ -329,14 +422,7 @@ class FreeToolkit:
                 return []
             raw = await self.http.get(
                 "https://en.wikipedia.org/w/api.php",
-                params={
-                    "action": "query",
-                    "prop": "revisions",
-                    "rvprop": "content",
-                    "titles": title,
-                    "format": "json",
-                    "rvslots": "main",
-                },
+                params={"action": "query", "prop": "revisions", "rvprop": "content", "titles": title, "format": "json", "rvslots": "main"},
             )
             pages = raw.json().get("query", {}).get("pages", {})
             wikitext = ""
@@ -345,12 +431,11 @@ class FreeToolkit:
                 break
             if not wikitext:
                 return []
-            # Verify company domain if website field is in infobox
             web_m = re.search(r"\|\s*(?:website|url)\s*=\s*([^\n]+)", wikitext, re.I)
             if web_m and domain and domain.split(".")[0] not in web_m.group(1).lower():
                 return []
 
-            out: list[dict[str, str]] = []
+            out: list[dict[str, Any]] = []
             for field, role_lbl in (("founder", "Founder"), ("founders", "Founder"), ("key_people", "Executive")):
                 m = re.search(rf"\|\s*{field}\s*=\s*(.+?)(?=\n\s*\||\n\s*\}}\}})", wikitext, re.S | re.I)
                 if not m:
@@ -380,15 +465,13 @@ class FreeToolkit:
             return []
 
     # ------------------------------------------------------------------
-    # 2. Free Markdown Fetchers (Jina Keyless/Key -> TinyFish -> Firecrawl)
+    # 2. Free Markdown Fetchers & Search
     # ------------------------------------------------------------------
     async def fetch_markdown_waterfall(self, url: str) -> dict[str, Any]:
-        """Try local fetch first, then Jina Reader, TinyFetch, Firecrawl."""
         local = await self.fetch_site_local(url)
         if local.get("ok") and len(local.get("markdown", "")) >= 300:
             return {"source": "local_html", **local}
 
-        # Jina Reader (20 RPM keyless, 500 RPM with JINA_API_KEY)
         try:
             headers = {"Accept": "text/plain"}
             if self.cfg.jina_api_key:
@@ -399,7 +482,6 @@ class FreeToolkit:
         except Exception:
             pass
 
-        # TinyFish / Monid TinyFetch (1,000 URLs/day free)
         if self.cfg.tinyfish_api_key:
             try:
                 tr = await self.http.post(
@@ -409,15 +491,13 @@ class FreeToolkit:
                     timeout=25.0,
                 )
                 if tr.status_code == 200:
-                    data = tr.json()
-                    res = (data.get("results") or [{}])[0]
+                    res = (tr.json().get("results") or [{}])[0]
                     md = res.get("markdown") or res.get("content") or ""
                     if md:
                         return {"ok": True, "source": "tinyfish_fetch", "url": url, "markdown": md[:8000]}
             except Exception:
                 pass
 
-        # Firecrawl (1,000 credits/month free)
         if self.cfg.firecrawl_api_key:
             try:
                 fr = await self.http.post(
@@ -435,11 +515,7 @@ class FreeToolkit:
 
         return local
 
-    # ------------------------------------------------------------------
-    # 3. Free Search & Company/People Enrichment APIs
-    # ------------------------------------------------------------------
     async def web_search_waterfall(self, query: str, num: int = 5) -> list[dict[str, str]]:
-        """TinySearch -> Tavily -> Serper -> Monid TinyFish."""
         if self.cfg.tinyfish_api_key:
             try:
                 r = await self.http.post(
@@ -483,6 +559,9 @@ class FreeToolkit:
 
         return []
 
+    # ------------------------------------------------------------------
+    # 3. Context.dev + Veezee + Monid (Company & LinkedIn Profile Enrichment)
+    # ------------------------------------------------------------------
     async def context_company_search(self, domain: str) -> dict[str, Any]:
         if not self.cfg.context_dev_api_key or not domain:
             return {}
@@ -512,6 +591,29 @@ class FreeToolkit:
             pass
         return []
 
+    async def context_people_enrich(self, linkedin_url: str = "", full_name: str = "", domain: str = "") -> dict[str, Any]:
+        """Enrich a single founder/CEO via Context.dev /v1/people/enrich (avatar_url, bio, location, role)."""
+        if not self.cfg.context_dev_api_key:
+            return {}
+        payload: dict[str, Any] = {}
+        if linkedin_url:
+            payload["social_urls"] = [linkedin_url]
+        elif full_name:
+            payload["name"] = full_name
+            if domain:
+                payload["company_domain"] = domain
+        else:
+            return {}
+        try:
+            r = await self.http.post(
+                "https://api.context.dev/v1/people/enrich",
+                headers={"Authorization": f"Bearer {self.cfg.context_dev_api_key}"},
+                json=payload,
+            )
+            return r.json() if r.status_code == 200 else {}
+        except Exception:
+            return {}
+
     async def _ensure_veezee_key(self) -> str | None:
         if self._veezee_exhausted:
             return None
@@ -528,7 +630,6 @@ class FreeToolkit:
         return None
 
     async def veezee_search_leadership(self, company_name: str) -> list[dict[str, Any]]:
-        """Auto-minted free Veezee key (200 credits/day per IP, no signup)."""
         key = await self._ensure_veezee_key()
         if not key or not company_name:
             return []
@@ -548,19 +649,92 @@ class FreeToolkit:
             pass
         return []
 
+    async def veezee_get_profile(self, linkedin_url: str) -> dict[str, Any]:
+        """Fetch full LinkedIn profile (avatar, headline, location, experience, education) — 4 credits."""
+        key = await self._ensure_veezee_key()
+        if not key or not linkedin_url:
+            return {}
+        try:
+            r = await self.http.get(
+                "https://api.veezee.io/v1/linkedin/profiles",
+                headers={"Authorization": f"Bearer {key}"},
+                params={"identifier": linkedin_url, "sections": "about,experience,education"},
+            )
+            if r.status_code in (402, 429):
+                self._veezee_exhausted = True
+                return {}
+            if r.status_code == 200:
+                return r.json()
+        except Exception:
+            pass
+        return {}
+
+    async def enrich_founder_linkedin_profiles(self, seed_people: list[dict[str, Any]], domain: str) -> list[str]:
+        """Automatically hydrate avatar_url, headline, location, past_companies, education for known LinkedIn URLs."""
+        used_sources: list[str] = []
+        # Enrich up to 3 top founders per startup to conserve daily/monthly credits
+        for p in seed_people[:3]:
+            li = p.get("linkedin_url") or (p.get("social_links") or {}).get("linkedin", "")
+            if not li:
+                continue
+            # Prefer Context.dev if key is configured, else Veezee free daily credits
+            if self.cfg.context_dev_api_key:
+                ce = await self.context_people_enrich(linkedin_url=li, full_name=p.get("full_name", ""), domain=domain)
+                person = ce.get("person") or ce.get("data") or ce
+                if isinstance(person, dict) and person.get("match_score", 100) >= 60:
+                    if not p.get("avatar_url") and person.get("avatar_url"):
+                        p["avatar_url"] = person["avatar_url"]
+                    if not p.get("headline") and (person.get("headline") or person.get("current_role")):
+                        p["headline"] = str(person.get("headline") or person.get("current_role") or "")
+                    if not p.get("location") and person.get("location"):
+                        p["location"] = str(person["location"])
+                    if not p.get("bio") and person.get("bio"):
+                        p["bio"] = str(person["bio"])
+                    if "context_dev_enrich" not in used_sources:
+                        used_sources.append("context_dev_enrich")
+                    continue
+
+            vz = await self.veezee_get_profile(li)
+            prof = vz.get("profile") or vz.get("data") or vz
+            if isinstance(prof, dict) and (prof.get("full_name") or prof.get("name") or prof.get("headline")):
+                if not p.get("avatar_url"):
+                    p["avatar_url"] = prof.get("avatar_url") or prof.get("profile_pic_url") or prof.get("photo_url") or ""
+                if not p.get("headline") and prof.get("headline"):
+                    p["headline"] = str(prof["headline"])
+                if not p.get("location") and prof.get("location"):
+                    p["location"] = str(prof["location"])
+                if not p.get("bio") and prof.get("about"):
+                    p["bio"] = str(prof["about"])[:600]
+                exp = prof.get("experience") or []
+                if isinstance(exp, list) and exp:
+                    p["past_companies"] = list(
+                        dict.fromkeys(str(e.get("company") or e.get("company_name") or "").strip() for e in exp if isinstance(e, dict) and (e.get("company") or e.get("company_name")))
+                    )[:6]
+                edu = prof.get("education") or []
+                if isinstance(edu, list) and edu:
+                    p["education"] = list(
+                        dict.fromkeys(str(e.get("school") or e.get("school_name") or "").strip() for e in edu if isinstance(e, dict) and (e.get("school") or e.get("school_name")))
+                    )[:4]
+                for w in prof.get("websites") or []:
+                    if isinstance(w, str):
+                        c = classify_social_url(w, allow_personal=True)
+                        smap = p.setdefault("social_links", {})
+                        if c:
+                            smap.setdefault(c[0], c[1])
+                        elif w.startswith("http"):
+                            smap.setdefault("portfolio", w)
+                if "veezee_profile" not in used_sources:
+                    used_sources.append("veezee_profile")
+        return used_sources
+
     async def monid_linkedin_search(self, company_name: str, title: str = "Founder CEO") -> list[dict[str, Any]]:
-        """Calls Monid's Simple Free Tools /free/linkedin/search if MONID_API_KEY is set."""
         if not self.cfg.monid_api_key or not company_name:
             return []
         try:
             r = await self.http.post(
                 "https://api.monid.ai/v1/run",
                 headers={"Authorization": f"Bearer {self.cfg.monid_api_key}"},
-                json={
-                    "provider": "sft",
-                    "endpoint": "/free/linkedin/search",
-                    "input": {"company": company_name, "title": title, "limit": 10},
-                },
+                json={"provider": "sft", "endpoint": "/free/linkedin/search", "input": {"company": company_name, "title": title, "limit": 10}},
             )
             if r.status_code == 200:
                 data = r.json()

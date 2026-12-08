@@ -1,4 +1,4 @@
-"""Strict Pydantic v2 schemas for Sub-Agents 1, 2, 3 and deterministic Jobs."""
+"""Strict Pydantic v2 schemas for Sub-Agents 1, 2, 3 (v3.2 SEO/AEO + Unified Socials)."""
 
 from __future__ import annotations
 
@@ -25,8 +25,17 @@ CategoryType = Literal[
 ]
 
 AITierType = Literal["ai_native", "ai_enabled", "non_ai"]
+PricingModelType = Literal[
+    "free_open_source",
+    "freemium",
+    "subscription",
+    "usage_based",
+    "marketplace_fee",
+    "enterprise_custom",
+    "unknown",
+]
 RoleType = Literal["founder", "current_ceo", "founder_and_ceo", "executive"]
-CareersType = Literal["ats", "custom_website", "none"]
+CareersType = Literal["ats", "custom_website", "none", "unknown"]
 
 
 class StartupClassification(BaseModel):
@@ -35,58 +44,73 @@ class StartupClassification(BaseModel):
     primary_category: CategoryType
     sub_categories: list[str] = Field(default_factory=list, max_length=4)
     smart_tags: list[str] = Field(default_factory=list, max_length=8)
+    use_cases: list[str] = Field(
+        default_factory=list,
+        max_length=5,
+        description="Concrete user problems/workflows solved (helps SEO/AEO matching)",
+    )
     ai_tier: AITierType
     business_model: str = Field(
         default="B2B_SaaS",
-        description="Normalized model: B2B_SaaS | Usage_Based_API | Developer_Platform | Marketplace | Fintech | Hardware | Consumer | Biotech",
+        description="B2B_SaaS | Usage_Based_API | Developer_Platform | Marketplace | Fintech | Hardware | Consumer | Biotech",
     )
-    target_customer: str = Field(
-        default="Businesses",
-        description="Primary buyer or end-user segment",
+    pricing_model: PricingModelType = "unknown"
+    target_customer: str = Field(default="Businesses")
+    description_enriched: str = Field(
+        default="",
+        description="Clear 2-4 sentence factual product overview (used if YC long_description is empty)",
     )
     what_sets_it_apart: str = Field(
         default="",
-        description="1-2 concise factual sentences describing the startup's differentiation from fetched evidence",
+        description="1-2 concise factual sentences on differentiation grounded in evidence",
     )
     hq_location: str = ""
-    country: str = Field(default="", description="ISO 2-letter code or country name e.g. US, GB, DE")
-    funding_stage: str = ""
-    linkedin_url: str = ""
-    twitter_url: str = ""
-    social_links: list[str] = Field(default_factory=list, max_length=8)
+    country: str = Field(default="", description="ISO 2-letter code e.g. US, GB, DE")
+    funding_stage: str = Field(
+        default="",
+        description="e.g. Pre-Seed, Seed, Series A, Series B+, Bootstrapped, Acquired",
+    )
+    total_raised_usd: int | None = None
+    is_open_source: bool = False
+    social_links: dict[str, str] = Field(
+        default_factory=dict,
+        description="Clean map of platform->url e.g. {linkedin, x, github, youtube, discord, instagram, crunchbase}",
+    )
+    contact_emails: list[str] = Field(default_factory=list, max_length=5)
     tech_stack_inferred: list[str] = Field(default_factory=list, max_length=12)
 
 
 class ATSCareersDecision(BaseModel):
     """Sub-Agent 2 fallback output when deterministic ATS probe did not auto-verify."""
 
-    ats_provider: str | None = Field(
-        default=None,
-        description="Normalized ATS name e.g. greenhouse, lever, ashby, rippling, workable, smartrecruiters, or None",
-    )
+    ats_provider: str | None = None
     ats_board_slug: str | None = None
     ats_url: str | None = None
     confidence_score: int = Field(ge=0, le=100, default=0)
-    careers_type: CareersType = "none"
+    careers_type: CareersType = "unknown"
     careers_url: str = ""
-    custom_careers_evidence: str = Field(
-        default="",
-        description="If careers_type=='custom_website', summarize evidence of native jobs posted on the company's own website",
-    )
+    custom_careers_evidence: str = ""
     reason: str = ""
 
 
 class FounderRecord(BaseModel):
-    """Single normalized founder or current CEO."""
+    """Single normalized founder or current CEO with full social/career context."""
 
     full_name: str = Field(min_length=2)
     role_type: RoleType = "founder"
     title: str = "Founder"
     is_current: bool = True
-    linkedin_url: str = ""
-    twitter_url: str = ""
+    headline: str = ""
+    location: str = ""
     bio: str = ""
     avatar_url: str = ""
+    social_links: dict[str, str] = Field(
+        default_factory=dict,
+        description="Unified map e.g. {linkedin, x, github, portfolio, email, substack, youtube}",
+    )
+    past_companies: list[str] = Field(default_factory=list, max_length=8)
+    education: list[str] = Field(default_factory=list, max_length=5)
+    is_repeat_founder: bool = False
     sources_used: list[str] = Field(default_factory=list)
     evidence_url: str = ""
     confidence: float = Field(ge=0.0, le=1.0, default=0.90)

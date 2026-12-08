@@ -76,6 +76,7 @@ async def refresh_due_jobs(db: SupabaseREST) -> tuple[int, int, int, int]:
                 job["first_seen_at"] = prev["first_seen_at"]
                 job["missed_runs_count"] = 0
                 job["status"] = "open"
+                job["last_verified_at"] = now_iso
                 if prev["content_hash"] != job["content_hash"]:
                     jobs_updated += 1
                 to_upsert.append(job)
@@ -90,13 +91,13 @@ async def refresh_due_jobs(db: SupabaseREST) -> tuple[int, int, int, int]:
                 db.patch(
                     "jobs",
                     {"global_id": f"eq.{gid}"},
-                    {"status": "closed", "missed_runs_count": misses, "closed_at": now_iso, "updated_at": now_iso},
+                    {"status": "closed", "missed_runs_count": misses, "closed_at": now_iso, "last_verified_at": now_iso, "updated_at": now_iso},
                 )
             else:
                 db.patch(
                     "jobs",
                     {"global_id": f"eq.{gid}"},
-                    {"status": "suspected_closed", "missed_runs_count": misses, "updated_at": now_iso},
+                    {"status": "suspected_closed", "missed_runs_count": misses, "last_verified_at": now_iso, "updated_at": now_iso},
                 )
 
         if to_upsert:
@@ -106,7 +107,7 @@ async def refresh_due_jobs(db: SupabaseREST) -> tuple[int, int, int, int]:
         db.patch(
             "startups",
             {"domain": f"eq.{domain}"},
-            {"open_jobs_count": len(fresh_map), "ats_next_due_at": next_due, "updated_at": now_iso},
+            {"open_jobs_count": len(fresh_map), "ats_next_due_at": next_due, "last_verified_at": now_iso, "updated_at": now_iso},
         )
 
     return boards_polled, jobs_opened, jobs_updated, jobs_closed
@@ -117,7 +118,7 @@ async def refresh_stale_startups(db: SupabaseREST, toolkit: FreeToolkit, limit: 
     now_iso = utc_now_iso()
     due = db.select_all(
         "startups",
-        select="domain,name,website_url,yc_slug,yc_batch,one_liner,description,content_hash,github_org",
+        select="domain,name,website_url,yc_slug,yc_batch,one_liner,description,content_hash,github_url",
         filters={"next_due_at": f"lte.{now_iso}"},
     )[:limit]
     print(f"[stale-refresh] {len(due)} startups due for hash check.")
@@ -140,13 +141,14 @@ async def refresh_stale_startups(db: SupabaseREST, toolkit: FreeToolkit, limit: 
         next_due = (datetime.now(timezone.utc) + timedelta(days=30)).isoformat()
         if new_hash == s.get("content_hash") and existing_founders and has_ceo:
             # Unchanged: skip LLM completely!
-            db.patch("startups", {"domain": f"eq.{domain}"}, {"next_due_at": next_due, "updated_at": now_iso})
+            db.patch("startups", {"domain": f"eq.{domain}"}, {"next_due_at": next_due, "last_verified_at": now_iso, "updated_at": now_iso})
             continue
 
         # Changed or missing CEO -> run only the needed sub-agent(s)
         if new_hash != s.get("content_hash"):
-            gh_data = await toolkit.fetch_github_org(s.get("github_org") or domain.split(".")[0], domain)
-            cls = await run_startup_classifier_agent(toolkit, s, home, gh_data)
+            gh_cand = (s.get("github_url") or "").rstrip("/").split("/")[-1] or domain.split(".")[0]
+            gh_data = await toolkit.fetch_github_org(gh_cand, domain)
+            cls, _ = await run_startup_classifier_agent(toolkit, s, home, gh_data)
             db.patch(
                 "startups",
                 {"domain": f"eq.{domain}"},
@@ -154,9 +156,11 @@ async def refresh_stale_startups(db: SupabaseREST, toolkit: FreeToolkit, limit: 
                     "primary_category": cls.primary_category,
                     "sub_categories": cls.sub_categories,
                     "smart_tags": cls.smart_tags,
+                    "use_cases": cls.use_cases,
                     "ai_tier": cls.ai_tier,
                     "what_sets_it_apart": cls.what_sets_it_apart,
                     "content_hash": new_hash,
+                    "last_verified_at": now_iso,
                     "last_enriched_at": now_iso,
                     "next_due_at": next_due,
                     "updated_at": now_iso,
@@ -175,12 +179,18 @@ async def refresh_stale_startups(db: SupabaseREST, toolkit: FreeToolkit, limit: 
                     "role_type": f.role_type,
                     "title": f.title,
                     "is_current": f.is_current,
-                    "linkedin_url": f.linkedin_url,
-                    "twitter_url": f.twitter_url,
+                    "headline": f.headline[:240],
+                    "location": f.location[:120],
                     "bio": f.bio[:1000],
+                    "avatar_url": f.avatar_url,
+                    "social_links": f.social_links,
+                    "past_companies": f.past_companies,
+                    "education": f.education,
+                    "is_repeat_founder": f.is_repeat_founder,
                     "sources_used": f.sources_used,
                     "evidence_url": f.evidence_url,
                     "confidence": f.confidence,
+                    "last_verified_at": now_iso,
                     "updated_at": now_iso,
                 }
                 for f in f_out.founders

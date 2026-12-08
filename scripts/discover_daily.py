@@ -1,8 +1,8 @@
-"""System 1: Daily Discovery & Specialist Sub-Agent Enrichment Pipeline.
+"""System 1: Daily Discovery & Specialist Sub-Agent Enrichment Pipeline (v3.2).
 
 Usage:
+  python scripts/discover_daily.py --limit 20 --hiring-only --mode both
   python scripts/discover_daily.py --limit 20 --mode csv
-  python scripts/discover_daily.py --limit 50 --mode supabase
   python scripts/discover_daily.py --slugs posthog,supabase,resend,vanta,stripe --mode both
 """
 
@@ -83,6 +83,7 @@ async def process_single_startup(
             "one_liner": (yc_row.get("one_liner") or "").strip(),
             "description": yc_dp.get("long_description") or yc_row.get("long_description") or "",
             "tags": yc_dp.get("tags") or yc_row.get("tags") or [],
+            "company_socials": yc_dp.get("company_socials") or {},
             "hq_location": yc_row.get("all_locations") or "",
             "stage": yc_row.get("stage") or "",
             "team_size": yc_dp.get("team_size") or yc_row.get("team_size"),
@@ -112,9 +113,9 @@ async def process_single_startup(
         fnd_task = run_founders_ceo_agent(toolkit, domain, name, seed_people)
         if ats_res.get("status") != "verified":
             ats_task = run_ats_careers_agent(toolkit, domain, name, ats_res)
-            classified, founders_out, ats_res = await asyncio.gather(cls_task, fnd_task, ats_task)
+            (classified, cls_sources), founders_out, ats_res = await asyncio.gather(cls_task, fnd_task, ats_task)
         else:
-            classified, founders_out = await asyncio.gather(cls_task, fnd_task)
+            (classified, cls_sources), founders_out = await asyncio.gather(cls_task, fnd_task)
 
         raw_jobs = ats_res.get("jobs") or []
         norm_jobs: list[dict[str, Any]] = []
@@ -132,6 +133,22 @@ async def process_single_startup(
             f"{seed['one_liner']}|{seed['description']}|{home_data.get('content_hash', '')}|{len(seed_people)}"
         )
 
+        startup_sources = ["yc_oss"]
+        if yc_dp:
+            startup_sources.append("yc_data_page")
+        if home_data.get("ok"):
+            startup_sources.append("website_html")
+        if gh_data:
+            startup_sources.append("github_api")
+        if ats_res.get("ats_provider"):
+            startup_sources.append(f"ats_scrapers:{ats_res['ats_provider']}")
+        startup_sources.extend(cls_sources)
+        startup_sources = list(dict.fromkeys(startup_sources))
+
+        full_description = (seed["description"] or classified.description_enriched or seed["one_liner"]).strip()
+        is_oss = bool(gh_data.get("is_open_source") or classified.is_open_source)
+        gh_url = gh_data.get("github_url") or (classified.social_links or {}).get("github", "")
+
         startup_row = {
             "domain": domain,
             "name": name,
@@ -139,34 +156,39 @@ async def process_single_startup(
             "yc_slug": yc_slug,
             "yc_batch": seed["yc_batch"],
             "one_liner": seed["one_liner"],
-            "description": seed["description"][:4000],
+            "description": full_description[:4000],
             "primary_category": classified.primary_category,
             "sub_categories": classified.sub_categories,
             "smart_tags": classified.smart_tags,
+            "use_cases": classified.use_cases,
             "ai_tier": classified.ai_tier,
             "business_model": classified.business_model,
+            "pricing_model": classified.pricing_model,
             "target_customer": classified.target_customer,
             "what_sets_it_apart": classified.what_sets_it_apart,
             "hq_location": classified.hq_location or seed["hq_location"],
             "country": classified.country,
             "funding_stage": classified.funding_stage or seed["stage"],
+            "total_raised_usd": classified.total_raised_usd,
             "year_founded": seed["year_founded"],
             "team_size": seed["team_size"],
-            "github_org": gh_data.get("github_org", ""),
+            "is_open_source": is_oss,
+            "github_url": gh_url,
             "github_stars": gh_data.get("github_stars", 0),
-            "linkedin_url": classified.linkedin_url,
-            "twitter_url": classified.twitter_url,
             "social_links": classified.social_links,
+            "contact_emails": classified.contact_emails,
             "tech_stack_inferred": classified.tech_stack_inferred or gh_data.get("languages", []),
             "ats_provider": ats_res.get("ats_provider"),
             "ats_board_slug": ats_res.get("ats_board_slug"),
             "ats_confidence": ats_res.get("confidence_score", 0),
-            "careers_type": ats_res.get("careers_type", "none"),
+            "careers_type": ats_res.get("careers_type", "unknown"),
             "careers_url": ats_res.get("careers_url", ""),
             "custom_careers_evidence": ats_res.get("custom_careers_evidence", ""),
             "liveness_status": "alive" if home_data.get("ok") else "unreachable",
             "open_jobs_count": len(norm_jobs),
+            "data_sources": startup_sources,
             "content_hash": chash,
+            "last_verified_at": now_iso,
             "last_enriched_at": now_iso,
             "next_due_at": (now_dt + timedelta(days=30)).isoformat(),
             "ats_next_due_at": (now_dt + timedelta(hours=12 if norm_jobs else 168)).isoformat(),
@@ -188,13 +210,18 @@ async def process_single_startup(
                     "role_type": f.role_type,
                     "title": f.title,
                     "is_current": f.is_current,
-                    "linkedin_url": f.linkedin_url,
-                    "twitter_url": f.twitter_url,
+                    "headline": f.headline[:240],
+                    "location": f.location[:120],
                     "bio": f.bio[:1000],
                     "avatar_url": f.avatar_url,
+                    "social_links": f.social_links,
+                    "past_companies": f.past_companies,
+                    "education": f.education,
+                    "is_repeat_founder": f.is_repeat_founder,
                     "sources_used": f.sources_used,
                     "evidence_url": f.evidence_url,
                     "confidence": f.confidence,
+                    "last_verified_at": now_iso,
                     "updated_at": now_iso,
                 }
             )
@@ -214,11 +241,13 @@ async def process_single_startup(
                 "yc_founders_count": len(yc_dp.get("founders") or []),
                 "ats_evidence": ats_res.get("evidence", ""),
                 "home_ok": bool(home_data.get("ok")),
+                "data_sources": startup_sources,
             },
         }
 
         print(
             f"  [+] {domain:<24} | {seed['yc_batch']:<11} | cat={startup_row['primary_category']:<18} "
+            f"| oss={str(is_oss):<5} ({startup_row['github_stars']}★) "
             f"| ats={str(startup_row['ats_provider'] or startup_row['careers_type']):<14} ({startup_row['ats_confidence']}) "
             f"| jobs={len(norm_jobs):<4} | founders={len(founder_rows)}"
         )
@@ -231,7 +260,9 @@ async def process_single_startup(
         }
 
 
-async def run_discovery(limit: int, slugs: list[str] | None, mode: str, out_dir: Path, sort_by: str) -> None:
+async def run_discovery(
+    limit: int, slugs: list[str] | None, mode: str, out_dir: Path, sort_by: str, hiring_only: bool
+) -> None:
     t0 = time.time()
     cfg = get_settings()
     fb_model, chain_labels = build_fallback_model(cfg)
@@ -273,6 +304,7 @@ async def run_discovery(limit: int, slugs: list[str] | None, mode: str, out_dir:
                 if clean_domain(r.get("website"))
                 and clean_domain(r.get("website")) not in existing_domains
                 and r.get("status") not in ("Inactive", "Dead", "Acquired")
+                and (not hiring_only or bool(r.get("isHiring")))
             ]
             if sort_by == "hiring_newest":
                 pool.sort(key=_batch_sort_key, reverse=True)
@@ -280,7 +312,7 @@ async def run_discovery(limit: int, slugs: list[str] | None, mode: str, out_dir:
                 pool.sort(key=lambda r: _batch_sort_key(r)[1], reverse=True)
             selected = pool[:limit]
 
-        print(f"[2/3] Running 3 Specialist Sub-Agents + ats-scrapers on {len(selected)} startups (sort={sort_by})...")
+        print(f"[2/3] Running 3 Specialist Sub-Agents + ats-scrapers on {len(selected)} startups (sort={sort_by}, hiring_only={hiring_only})...")
         sem = asyncio.Semaphore(4)
         results = await asyncio.gather(*(process_single_startup(sem, toolkit, r) for r in selected))
 
@@ -331,11 +363,12 @@ def main() -> None:
     parser.add_argument("--slugs", type=str, default="", help="Optional comma-separated YC slugs")
     parser.add_argument("--mode", choices=["csv", "supabase", "both"], default="csv")
     parser.add_argument("--sort", choices=["hiring_newest", "newest", "oldest"], default="hiring_newest")
+    parser.add_argument("--hiring-only", action="store_true", help="Filter to yc-oss isHiring=True startups only")
     parser.add_argument("--out-dir", type=str, default="exports")
     args = parser.parse_args()
 
     slug_list = [s.strip() for s in args.slugs.split(",") if s.strip()] if args.slugs else None
-    asyncio.run(run_discovery(args.limit, slug_list, args.mode, Path(args.out_dir), args.sort))
+    asyncio.run(run_discovery(args.limit, slug_list, args.mode, Path(args.out_dir), args.sort, args.hiring_only))
 
 
 if __name__ == "__main__":

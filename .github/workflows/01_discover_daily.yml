@@ -17,6 +17,10 @@ on:
         description: "YC batch order: hiring_newest | newest | oldest"
         required: false
         default: "hiring_newest"
+      hiring_only:
+        description: "Only pull startups marked isHiring=true (true/false)"
+        required: false
+        default: "false"
       mode:
         description: "Output mode: csv | supabase | both"
         required: false
@@ -58,6 +62,9 @@ jobs:
             MODE="csv"
           fi
           ARGS="--limit ${{ github.event.inputs.limit || '20' }} --mode $MODE --sort ${{ github.event.inputs.sort || 'hiring_newest' }}"
+          if [ "${{ github.event.inputs.hiring_only }}" = "true" ]; then
+            ARGS="$ARGS --hiring-only"
+          fi
           if [ -n "${{ github.event.inputs.slugs }}" ]; then
             ARGS="$ARGS --slugs ${{ github.event.inputs.slugs }}"
           fi
