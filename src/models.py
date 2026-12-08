@@ -38,19 +38,22 @@ class StartupClassification(BaseModel):
     ai_tier: AITierType
     business_model: str = Field(
         default="B2B_SaaS",
-        description="Short label e.g. B2B_SaaS, Usage_Based_API, Marketplace, Fintech, Hardware, Consumer",
+        description="Normalized model: B2B_SaaS | Usage_Based_API | Developer_Platform | Marketplace | Fintech | Hardware | Consumer | Biotech",
     )
     target_customer: str = Field(
-        default="Developers & Enterprises",
-        description="Who buys or uses this product",
+        default="Businesses",
+        description="Primary buyer or end-user segment",
     )
     what_sets_it_apart: str = Field(
         default="",
-        description="1-2 factual sentences on the startup's differentiator based on fetched evidence",
+        description="1-2 concise factual sentences describing the startup's differentiation from fetched evidence",
     )
     hq_location: str = ""
-    country: str = ""
+    country: str = Field(default="", description="ISO 2-letter code or country name e.g. US, GB, DE")
     funding_stage: str = ""
+    linkedin_url: str = ""
+    twitter_url: str = ""
+    social_links: list[str] = Field(default_factory=list, max_length=8)
     tech_stack_inferred: list[str] = Field(default_factory=list, max_length=12)
 
 
@@ -83,6 +86,7 @@ class FounderRecord(BaseModel):
     linkedin_url: str = ""
     twitter_url: str = ""
     bio: str = ""
+    avatar_url: str = ""
     sources_used: list[str] = Field(default_factory=list)
     evidence_url: str = ""
     confidence: float = Field(ge=0.0, le=1.0, default=0.90)

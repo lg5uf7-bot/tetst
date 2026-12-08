@@ -241,14 +241,17 @@ class FreeToolkit:
             # Look for short Person Name in sibling/heading inside parent or grandparent
             container = parent.parent or parent
             cand_name = ""
+            bad_headings = {"our leadership", "our team", "leadership", "executive team", "management team", "meet the team", "about us", "advisors", "board of directors"}
             for h in container.css("h2, h3, h4, h5, strong, a"):
                 ht = (h.text(strip=True) or "").strip()
+                if ht.lower() in bad_headings or any(bw in ht.lower() for bw in ("strategy", "committee", "department", "leadership", "management")):
+                    continue
                 if 3 <= len(ht) <= 45 and ht != txt and not ROLE_WORDS_RE.search(ht):
                     words = ht.split()
                     if 2 <= len(words) <= 4 and all(w[0].isupper() for w in words if w.isalpha()):
                         cand_name = ht
                         break
-            if not cand_name or cand_name.lower() in seen:
+            if not cand_name or cand_name.lower() in seen or len(txt) > 65:
                 continue
             seen.add(cand_name.lower())
             li = ""
@@ -352,7 +355,8 @@ class FreeToolkit:
                 m = re.search(rf"\|\s*{field}\s*=\s*(.+?)(?=\n\s*\||\n\s*\}}\}})", wikitext, re.S | re.I)
                 if not m:
                     continue
-                block = re.sub(r"\[\[([^|\]]+\|)?([^\]]+)\]\]", r"\2", m.group(1))
+                block = re.sub(r"<br\s*/?>", "\n", m.group(1), flags=re.I)
+                block = re.sub(r"\[\[([^|\]]+\|)?([^\]]+)\]\]", r"\2", block)
                 block = re.sub(r"<[^>]+>|\{\{[^}]+\}\}", " ", block)
                 for line in re.split(r"[\n,*•]+", block):
                     line = re.sub(r"\s+", " ", line).strip(" ;")

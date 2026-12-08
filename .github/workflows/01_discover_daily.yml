@@ -13,6 +13,10 @@ on:
         description: "Optional comma-separated YC slugs (e.g. posthog,stripe,resend)"
         required: false
         default: ""
+      sort:
+        description: "YC batch order: hiring_newest | newest | oldest"
+        required: false
+        default: "hiring_newest"
       mode:
         description: "Output mode: csv | supabase | both"
         required: false
@@ -53,7 +57,7 @@ jobs:
             echo "SUPABASE_URL not set -> falling back to csv mode"
             MODE="csv"
           fi
-          ARGS="--limit ${{ github.event.inputs.limit || '20' }} --mode $MODE"
+          ARGS="--limit ${{ github.event.inputs.limit || '20' }} --mode $MODE --sort ${{ github.event.inputs.sort || 'hiring_newest' }}"
           if [ -n "${{ github.event.inputs.slugs }}" ]; then
             ARGS="$ARGS --slugs ${{ github.event.inputs.slugs }}"
           fi

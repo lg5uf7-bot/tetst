@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import re
 import sys
 import time
 from datetime import datetime, timedelta, timezone
@@ -24,9 +25,22 @@ from src.agents import (
     run_startup_classifier_agent,
 )
 from src.ats_engine import detect_ats_deterministic, normalize_ats_jobs
-from src.config import get_settings
+from src.config import build_fallback_model, get_settings
 from src.free_tools import FreeToolkit, clean_domain, sha256_text
-from src.supabase_client import SupabaseREST, export_csvs, utc_now_iso
+from src.supabase_client import SupabaseREST, export_csvs
+
+
+def _batch_sort_key(row: dict[str, Any]) -> tuple[int, int]:
+    """Extract (isHiring, batch_year) so active hiring newest startups run first."""
+    is_hiring = 1 if row.get("isHiring") else 0
+    batch = str(row.get("batch") or "")
+    m = re.search(r"(\d{4})", batch)
+    yr = int(m.group(1)) if m else 0
+    if yr == 0:
+        m2 = re.search(r"[WSF](\d{2})\b", batch)
+        if m2:
+            yr = 2000 + int(m2.group(1))
+    return (is_hiring, yr)
 
 
 async def process_single_startup(
@@ -42,7 +56,6 @@ async def process_single_startup(
         if not website.startswith("http"):
             website = f"https://{domain}"
 
-        # 1. Deterministic Unlimited Sources (YC data-page, Homepage, /about+/team, GitHub, Wikipedia)
         yc_dp_task = toolkit.fetch_yc_data_page(yc_slug)
         home_task = toolkit.fetch_site_local(website)
         about_task = toolkit.fetch_site_local(f"https://{domain}/about")
@@ -62,7 +75,6 @@ async def process_single_startup(
             gh_cand = domain.split(".")[0]
         gh_data = await toolkit.fetch_github_org(gh_cand, domain)
 
-        # Build seed object
         seed = {
             "domain": domain,
             "name": name,
@@ -77,7 +89,6 @@ async def process_single_startup(
             "year_founded": yc_dp.get("year_founded"),
         }
 
-        # Gather deterministic people seeds
         seed_people: list[dict[str, Any]] = []
         seed_people.extend(yc_dp.get("founders") or [])
         for page in (home_data, about_data, team_data):
@@ -86,7 +97,6 @@ async def process_single_startup(
                 seed_people.extend(page.get("dom_people") or [])
         seed_people.extend(wiki_people or [])
 
-        # 2. Deterministic ATS check (kalil0321/ats-scrapers) BEFORE calling ATS LLM fallback
         careers_links = list(home_data.get("careers_links") or [])
         if about_data.get("ok"):
             careers_links.extend(about_data.get("careers_links") or [])
@@ -98,7 +108,6 @@ async def process_single_startup(
             homepage_html=home_data.get("raw_html_head", ""),
         )
 
-        # 3. Run Specialist Sub-Agents (Sub-Agent 2 only runs if deterministic ATS didn't auto-verify!)
         cls_task = run_startup_classifier_agent(toolkit, seed, home_data, gh_data)
         fnd_task = run_founders_ceo_agent(toolkit, domain, name, seed_people)
         if ats_res.get("status") != "verified":
@@ -107,7 +116,6 @@ async def process_single_startup(
         else:
             classified, founders_out = await asyncio.gather(cls_task, fnd_task)
 
-        # 4. Initial Jobs Pull (ZERO LLM — pure ats-scrapers normalization)
         raw_jobs = ats_res.get("jobs") or []
         norm_jobs: list[dict[str, Any]] = []
         if ats_res.get("status") == "verified" and raw_jobs:
@@ -146,6 +154,9 @@ async def process_single_startup(
             "team_size": seed["team_size"],
             "github_org": gh_data.get("github_org", ""),
             "github_stars": gh_data.get("github_stars", 0),
+            "linkedin_url": classified.linkedin_url,
+            "twitter_url": classified.twitter_url,
+            "social_links": classified.social_links,
             "tech_stack_inferred": classified.tech_stack_inferred or gh_data.get("languages", []),
             "ats_provider": ats_res.get("ats_provider"),
             "ats_board_slug": ats_res.get("ats_board_slug"),
@@ -180,6 +191,7 @@ async def process_single_startup(
                     "linkedin_url": f.linkedin_url,
                     "twitter_url": f.twitter_url,
                     "bio": f.bio[:1000],
+                    "avatar_url": f.avatar_url,
                     "sources_used": f.sources_used,
                     "evidence_url": f.evidence_url,
                     "confidence": f.confidence,
@@ -206,7 +218,7 @@ async def process_single_startup(
         }
 
         print(
-            f"  [+] {domain:<24} | cat={startup_row['primary_category']:<16} "
+            f"  [+] {domain:<24} | {seed['yc_batch']:<11} | cat={startup_row['primary_category']:<18} "
             f"| ats={str(startup_row['ats_provider'] or startup_row['careers_type']):<14} ({startup_row['ats_confidence']}) "
             f"| jobs={len(norm_jobs):<4} | founders={len(founder_rows)}"
         )
@@ -219,9 +231,15 @@ async def process_single_startup(
         }
 
 
-async def run_discovery(limit: int, slugs: list[str] | None, mode: str, out_dir: Path) -> None:
+async def run_discovery(limit: int, slugs: list[str] | None, mode: str, out_dir: Path, sort_by: str) -> None:
     t0 = time.time()
     cfg = get_settings()
+    fb_model, chain_labels = build_fallback_model(cfg)
+    if fb_model is not None:
+        print(f"[llm] Live FallbackModel chain ({len(chain_labels)} models): {' -> '.join(chain_labels)}")
+    else:
+        print("[llm] No GEMINI_API_KEY or OPENROUTER_API_KEY configured -> running deterministic mode only.")
+
     toolkit = FreeToolkit(cfg)
     db: SupabaseREST | None = None
     db_run_id: str | None = None
@@ -250,19 +268,20 @@ async def run_discovery(limit: int, slugs: list[str] | None, mode: str, out_dir:
                 if r and clean_domain(r.get("website")):
                     selected.append(r)
         else:
-            # Prioritize hiring / launched YC startups not yet in DB
-            for r in all_yc:
-                dom = clean_domain(r.get("website"))
-                if not dom or dom in existing_domains:
-                    continue
-                if r.get("status") in ("Inactive", "Dead"):
-                    continue
-                selected.append(r)
-                if len(selected) >= limit:
-                    break
+            pool = [
+                r for r in all_yc
+                if clean_domain(r.get("website"))
+                and clean_domain(r.get("website")) not in existing_domains
+                and r.get("status") not in ("Inactive", "Dead", "Acquired")
+            ]
+            if sort_by == "hiring_newest":
+                pool.sort(key=_batch_sort_key, reverse=True)
+            elif sort_by == "newest":
+                pool.sort(key=lambda r: _batch_sort_key(r)[1], reverse=True)
+            selected = pool[:limit]
 
-        print(f"[2/3] Running 3 Specialist Sub-Agents + ats-scrapers on {len(selected)} startups...")
-        sem = asyncio.Semaphore(5)
+        print(f"[2/3] Running 3 Specialist Sub-Agents + ats-scrapers on {len(selected)} startups (sort={sort_by})...")
+        sem = asyncio.Semaphore(4)
         results = await asyncio.gather(*(process_single_startup(sem, toolkit, r) for r in selected))
 
         startups = [x["startup"] for x in results]
@@ -278,7 +297,7 @@ async def run_discovery(limit: int, slugs: list[str] | None, mode: str, out_dir:
 
         if mode in ("csv", "both"):
             paths = export_csvs(out_dir, startups, founders, jobs, reviews, snapshots)
-            for k, p in paths.items():
+            for _, p in paths.items():
                 print(f"      CSV exported: {p}")
 
         if db is not None:
@@ -311,11 +330,12 @@ def main() -> None:
     parser.add_argument("--limit", type=int, default=20, help="Number of new YC startups to process")
     parser.add_argument("--slugs", type=str, default="", help="Optional comma-separated YC slugs")
     parser.add_argument("--mode", choices=["csv", "supabase", "both"], default="csv")
+    parser.add_argument("--sort", choices=["hiring_newest", "newest", "oldest"], default="hiring_newest")
     parser.add_argument("--out-dir", type=str, default="exports")
     args = parser.parse_args()
 
     slug_list = [s.strip() for s in args.slugs.split(",") if s.strip()] if args.slugs else None
-    asyncio.run(run_discovery(args.limit, slug_list, args.mode, Path(args.out_dir)))
+    asyncio.run(run_discovery(args.limit, slug_list, args.mode, Path(args.out_dir), args.sort))
 
 
 if __name__ == "__main__":

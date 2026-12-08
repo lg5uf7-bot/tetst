@@ -1,4 +1,4 @@
-"""ATS Discovery (via kalil0321/ats-scrapers + Domain Proof) & Zero-LLM Job Normalizer."""
+"""ATS Discovery (via kalil0321/ats-scrapers + Strict Domain Proof) & Zero-LLM Job Normalizer."""
 
 from __future__ import annotations
 
@@ -12,8 +12,9 @@ from ats_scrapers import find_company, get_scraper_for_url
 from ats_scrapers.exceptions import ScraperError
 from ats_scrapers.scrapers import ScraperRegistry, get_scraper
 from flashtext import KeywordProcessor
+from rapidfuzz import fuzz
 
-from .free_tools import FreeToolkit, clean_domain
+from .free_tools import FreeToolkit
 
 ATS_EMBED_PATTERNS = [
     ("ashby", re.compile(r"(?:jobs\.ashbyhq\.com|api\.ashbyhq\.com/posting-api/job-board)/([A-Za-z0-9_.-]+)", re.I)),
@@ -47,7 +48,7 @@ ROLE_RULES = [
 
 SKILLS_CI = [
     "Python", "TypeScript", "JavaScript", "Java", "Kotlin", "Swift", "Scala", "Ruby", "PHP", "SQL",
-    "React", "Next.js", "Vue", "Node.js", "FastAPI", "Django", "Flask",
+    "React", "Next.js", "Vue", "Angular", "Node.js", "FastAPI", "Django", "Flask",
     "PostgreSQL", "MySQL", "MongoDB", "Redis", "ClickHouse", "Snowflake", "BigQuery", "DuckDB", "Databricks", "dbt",
     "Kafka", "Airflow", "Kubernetes", "Docker", "Terraform", "AWS", "GCP", "Azure", "Cloudflare", "Linux",
     "PyTorch", "TensorFlow", "JAX", "CUDA", "vLLM", "LangChain", "Hugging Face", "RAG", "LLM", "NLP",
@@ -68,6 +69,58 @@ for _sk in SKILLS_CS:
     _KP_CS.add_keyword(_sk, _sk)
 
 EQUITY_RE = re.compile(r"\b(equity|stock options?|rsu|ownership stake|meaningful equity|competitive equity)\b", re.I)
+SALARY_TEXT_RE = re.compile(
+    r"(\$|USD|EUR|GBP|CAD)\s?(\d{2,3}(?:,\d{3})|\d{2,3}k)\s*(?:USD|EUR|GBP|CAD)?\s*(?:(?:[-–—]|to|and)\s*(?:\$|USD|EUR|GBP|CAD)?\s?(\d{2,3}(?:,\d{3})|\d{2,3}k)\s*(?:USD|EUR|GBP|CAD)?)?",
+    re.I,
+)
+
+
+def _parse_money(tok: str | None) -> int | None:
+    if not tok:
+        return None
+    t = tok.lower().replace(",", "").strip()
+    mult = 1000 if t.endswith("k") else 1
+    try:
+        v = int(float(t.rstrip("k")) * mult)
+        return v if v >= 15000 else None
+    except Exception:
+        return None
+
+
+def extract_salary_from_text(desc: str) -> tuple[int | None, int | None, str | None, str]:
+    m = SALARY_TEXT_RE.search((desc or "")[:5000])
+    if not m:
+        return None, None, None, ""
+    cur_raw = (m.group(1) or "$").upper()
+    cur = "USD" if cur_raw == "$" else cur_raw
+    lo = _parse_money(m.group(2))
+    hi = _parse_money(m.group(3)) or lo
+    if lo is None:
+        return None, None, None, ""
+    return lo, hi, cur, m.group(0)[:120]
+
+
+def infer_country_from_location(loc: str) -> str:
+    l = (loc or "").lower()
+    if not l:
+        return ""
+    if re.search(r"\b(united states|usa|u\.s\.|san francisco|new york|nyc|seattle|austin|boston|los angeles|chicago|denver|atlanta|california|texas|massachusetts|washington|ca|ny|tx|wa|ma|il|co)\b", l):
+        return "US"
+    if re.search(r"\b(united kingdom|uk|london|manchester|edinburgh|england|scotland)\b", l):
+        return "GB"
+    if re.search(r"\b(canada|toronto|vancouver|montreal|ottawa|waterloo)\b", l):
+        return "CA"
+    if re.search(r"\b(germany|berlin|munich|hamburg|frankfurt)\b", l):
+        return "DE"
+    if re.search(r"\b(france|paris|lyon)\b", l):
+        return "FR"
+    if re.search(r"\b(india|bangalore|bengaluru|mumbai|delhi|hyderabad|pune)\b", l):
+        return "IN"
+    if re.search(r"\b(singapore|australia|sydney|melbourne|ireland|dublin|netherlands|amsterdam|spain|madrid|barcelona|sweden|stockholm|poland|warsaw|brazil|mexico|japan|tokyo)\b", l):
+        for code, pat in [("SG", "singapore"), ("AU", "australia|sydney|melbourne"), ("IE", "ireland|dublin"), ("NL", "netherlands|amsterdam"), ("ES", "spain|madrid|barcelona"), ("SE", "sweden|stockholm"), ("PL", "poland|warsaw"), ("BR", "brazil"), ("MX", "mexico"), ("JP", "japan|tokyo")]:
+            if re.search(pat, l):
+                return code
+    return ""
 
 
 def extract_skills(title: str, desc: str) -> list[str]:
@@ -102,19 +155,24 @@ def infer_seniority(title: str) -> str:
 
 
 def _jobs_match_domain(jobs: list[Any], domain: str, company_name: str) -> bool:
-    """Verify at least one job/description/URL references the target startup domain or full name."""
-    dom_base = domain.split(".")[0].lower()
-    name_low = company_name.lower().strip()
+    """Strict domain proof: requires exact root domain in URL/email/text, or full company name + domain base."""
+    dom_low = domain.lower().strip()
+    dom_base = dom_low.split(".")[0]
+    name_low = re.sub(r"\s+", " ", company_name.lower().strip())
     blob = " ".join(
-        f"{j.url} {j.apply_url} {j.company} {(j.description or '')[:1200]}" for j in jobs[:5]
+        f"{j.url} {j.apply_url} {j.company} {(j.description or '')[:1500]}" for j in jobs[:6]
     ).lower()
-    if domain.lower() in blob or f"@{domain.lower()}" in blob:
+
+    if dom_low in blob or f"@{dom_low}" in blob:
         return True
-    if len(name_low) >= 4 and name_low in blob:
-        # Ensure it's not a generic 4-letter collision unless domain base also fits
-        if len(dom_base) >= 5 or dom_base in blob:
-            return True
-    return False
+
+    # Reject short ambiguous words like 'exec' or 'chute' unless the domain itself appears
+    if len(name_low) < 5 or len(dom_base) < 5:
+        return False
+
+    name_exact = bool(re.search(rf"\b{re.escape(name_low)}\b", blob))
+    comp_match = any(fuzz.token_sort_ratio(name_low, (j.company or "").lower()) >= 88 for j in jobs[:5])
+    return name_exact and comp_match
 
 
 async def fetch_board_jobs_safe(ats_type: str, slug: str) -> list[Any]:
@@ -160,6 +218,15 @@ def normalize_ats_jobs(jobs: list[Any], domain: str, ats_type: str, ats_slug: st
 
         smin = int(j.salary_min) if j.salary_min is not None else None
         smax = int(j.salary_max) if j.salary_max is not None else None
+        scur = j.salary_currency
+        sper = j.salary_period
+        ssum = (j.salary_summary or "")[:200]
+        if smin is None and smax is None:
+            rlo, rhi, rcur, rsum = extract_salary_from_text(desc)
+            if rlo is not None:
+                smin, smax, scur, sper, ssum = rlo, rhi, rcur, "YEAR", rsum
+
+        country_iso = (j.country_iso or "").upper() or infer_country_from_location(loc)
         offers_equity = bool(EQUITY_RE.search(desc[:3000])) or any(
             c.kind == "equity" for c in (j.compensation_components or [])
         )
@@ -185,13 +252,13 @@ def normalize_ats_jobs(jobs: list[Any], domain: str, ats_type: str, ats_slug: st
                 "workplace_type": wtype,
                 "is_remote": bool(j.is_remote or wtype == "remote"),
                 "location_raw": loc,
-                "country_iso": (j.country_iso or "").upper(),
+                "country_iso": country_iso,
                 "region": j.region or "",
-                "salary_currency": j.salary_currency,
-                "salary_period": j.salary_period,
+                "salary_currency": scur,
+                "salary_period": sper,
                 "salary_min": smin,
                 "salary_max": smax,
-                "salary_summary": (j.salary_summary or "")[:200],
+                "salary_summary": ssum,
                 "offers_equity": offers_equity,
                 "required_skills": skills[:20],
                 "description_plain": desc[:15000],
@@ -218,10 +285,9 @@ async def detect_ats_deterministic(
 ) -> dict[str, Any]:
     """
     Tier 1: Check homepage/careers URLs directly + get_scraper_for_url() -> confidence 100.
-    Tier 2: Check ats_scrapers.find_company() + slug probes with domain verification -> confidence 95 (verified) or 70 (review queue).
+    Tier 2: Check ats_scrapers.find_company() (strict fuzz>=85) + slug probes with strict domain proof.
     Tier 3: Check if company posts native jobs on its own website -> careers_type='custom_website'.
     """
-    # --- Tier 1: Direct URL / Embed Match (Confidence 100) ---
     direct_candidates: list[tuple[str, str, str]] = []
     scan_urls = list(dict.fromkeys(careers_urls + [f"https://{domain}/careers", f"https://{domain}/jobs"]))
     fetched_careers: list[dict[str, Any]] = []
@@ -233,7 +299,6 @@ async def detect_ats_deterministic(
                 direct_candidates.append((prov, sl, f"homepage_embed:{domain}"))
 
     for cu in scan_urls[:4]:
-        # First check if the URL itself is already an ATS URL
         try:
             scr = get_scraper_for_url(cu)
             jobs = await asyncio.wait_for(scr.afetch(), timeout=20.0)
@@ -279,13 +344,16 @@ async def detect_ats_deterministic(
                 "jobs": jobs,
             }
 
-    # --- Tier 2: ats_scrapers.find_company() + Controlled Slug Probe ---
+    # --- Tier 2: Strict find_company() + Controlled Slug Probe ---
     probe_list: list[tuple[str, str, str]] = []
     try:
         df = find_company(company_name)
         if len(df) > 0:
-            for _, row in df.head(6).iterrows():
-                probe_list.append((str(row["ats"]), str(row["slug"]), f"find_company:{row['url']}"))
+            for _, row in df.head(8).iterrows():
+                cand_name = str(row.get("name") or "")
+                # Prevent substring collisions like 'Chute' -> 'Deschutes Brewery'
+                if fuzz.token_sort_ratio(company_name.lower(), cand_name.lower()) >= 85:
+                    probe_list.append((str(row["ats"]), str(row["slug"]), f"find_company:{row['url']}"))
     except Exception:
         pass
 
@@ -319,12 +387,12 @@ async def detect_ats_deterministic(
                 "candidate_slug": sl,
                 "board_url": str(jobs[0].url),
                 "confidence_score": 70,
-                "reason": f"Slug matched {prov}:{sl} via {ev}, but job descriptions did not confirm {domain}.",
+                "reason": f"Candidate {prov}:{sl} via {ev}, but jobs did not prove ownership of {domain}.",
                 "sample_job_titles": [j.title for j in jobs[:5]],
                 "status": "pending",
             }
 
-    # --- Tier 3: Custom Website Careers Check (NO HTML job scraping) ---
+    # --- Tier 3: Custom Website Careers Check ---
     for cp in fetched_careers:
         md = (cp.get("markdown") or "").lower()
         if any(k in md for k in ("open positions", "open roles", "current openings", "apply now", "join our team", "view openings")):
