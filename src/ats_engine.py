@@ -1,4 +1,4 @@
-"""ATS Discovery (via kalil0321/ats-scrapers + Strict Domain Proof) & Zero-LLM Job Normalizer."""
+"""ATS Discovery (via kalil0321/ats-scrapers + Strict Domain Proof) & Zero-LLM Clean Job Normalizer (v3.3)."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from ats_scrapers.scrapers import ScraperRegistry, get_scraper
 from flashtext import KeywordProcessor
 from rapidfuzz import fuzz
 
-from .free_tools import FreeToolkit
+from .free_tools import FreeToolkit, clean_plain_text
 
 ATS_EMBED_PATTERNS = [
     ("ashby", re.compile(r"(?:jobs\.ashbyhq\.com|api\.ashbyhq\.com/posting-api/job-board)/([A-Za-z0-9_.-]+)", re.I)),
@@ -30,18 +30,19 @@ ATS_EMBED_PATTERNS = [
 ]
 
 BAD_SLUGS = {"embed", "api", "v0", "v1", "jobs", "posting-api", "en-us", "en-gb", "apply", "www"}
+TEST_TITLE_RE = re.compile(r"^(?:\[?test\]?(?:\s*[-–:]\s*.*)?|dummy\s+role|sample\s+job)$", re.I)
 
 ROLE_RULES = [
-    ("ml_ai", re.compile(r"\b(ai|ml|machine learning|llm|research scientist|research engineer|applied ai|nlp|deep learning|computer vision)\b", re.I)),
+    ("product", re.compile(r"\b(product manager|product lead|group pm|head of product|vp (?:of )?product|product owner|technical pm)\b", re.I)),
+    ("ml_ai", re.compile(r"\b(ai engineer|ml engineer|machine learning|research scientist|research engineer|applied ai|nlp|deep learning|computer vision|ai researcher)\b", re.I)),
     ("security", re.compile(r"\b(security|infosec|appsec|secops|devsecops|trust & safety|penetration)\b", re.I)),
-    ("data", re.compile(r"\b(data engineer|analytics engineer|data scientist|bi |business intelligence|etl|data platform)\b", re.I)),
+    ("data", re.compile(r"\b(data engineer|analytics engineer|data scientist|business intelligence|etl|data platform)\b", re.I)),
     ("infrastructure", re.compile(r"\b(sre|site reliability|devops|infrastructure|platform engineer|cloud engineer|kubernetes|distributed systems)\b", re.I)),
-    ("engineering", re.compile(r"\b(software|backend|frontend|full[- ]?stack|mobile|ios|android|systems|developer|founding engineer|solutions engineer|firmware|robotics|embedded|hardware)\b", re.I)),
-    ("product", re.compile(r"\b(product manager|product lead|group pm|head of product|vp of product)\b", re.I)),
+    ("engineering", re.compile(r"\b(software|backend|frontend|full[- ]?stack|mobile|ios|android|systems|developer|founding engineer|product engineer|engineering manager|engineering lead|mechanical engineer|electrical engineer|aerospace engineer|solutions engineer|firmware|robotics|embedded|hardware|object storage)\b", re.I)),
     ("design", re.compile(r"\b(designer|ux|ui/ux|design system|creative director)\b", re.I)),
     ("support", re.compile(r"\b(support engineer|technical support|customer support|helpdesk)\b", re.I)),
-    ("sales_gtm", re.compile(r"\b(account executive|sdr|bdr|sales|revenue|account manager|customer success|solutions architect|gtm|partnerships)\b", re.I)),
-    ("marketing", re.compile(r"\b(marketing|growth|content|brand|communications|devrel|developer advocate|seo)\b", re.I)),
+    ("sales_gtm", re.compile(r"\b(account executive|sdr|bdr|sales|business development|revenue|account manager|customer success|solutions architect|gtm|partnerships)\b", re.I)),
+    ("marketing", re.compile(r"\b(marketing|growth|community lead|community manager|content|brand|communications|devrel|developer advocate|seo)\b", re.I)),
     ("people_talent", re.compile(r"\b(talent|recruiter|recruiting|people partner|human resources|\bhr\b)\b", re.I)),
     ("ops_finance_legal", re.compile(r"\b(finance|accounting|controller|legal|counsel|paralegal|operations|chief of staff|compliance|procurement)\b", re.I)),
 ]
@@ -123,8 +124,8 @@ def infer_country_from_location(loc: str) -> str:
     return ""
 
 
-def extract_skills(title: str, desc: str) -> list[str]:
-    text = f"{title}\n{desc[:4000]}"
+def extract_skills(title: str, desc_plain: str) -> list[str]:
+    text = f"{title}\n{desc_plain[:4000]}"
     found = list(dict.fromkeys(_KP_CI.extract_keywords(text) + _KP_CS.extract_keywords(text)))
     return found[:20]
 
@@ -155,23 +156,32 @@ def infer_seniority(title: str) -> str:
 
 
 def _jobs_match_domain(jobs: list[Any], domain: str, company_name: str) -> bool:
-    """Strict domain proof: requires exact root domain in URL/email/text, or full company name + domain base."""
+    """Strict domain proof: rejects collisions like tryrender.ai stealing render.com's Ashby board."""
     dom_low = domain.lower().strip()
     dom_base = dom_low.split(".")[0]
     name_low = re.sub(r"\s+", " ", company_name.lower().strip())
     blob = " ".join(
-        f"{j.url} {j.apply_url} {j.company} {(j.description or '')[:1500]}" for j in jobs[:6]
+        f"{j.url} {j.apply_url} {j.company} {clean_plain_text((j.description or '')[:2000])}" for j in jobs[:6]
     ).lower()
 
     if dom_low in blob or f"@{dom_low}" in blob:
         return True
 
-    # Reject short ambiguous words like 'exec' or 'chute' unless the domain itself appears
-    if len(name_low) < 5 or len(dom_base) < 5:
+    # Check if job text explicitly claims a DIFFERENT company website/email domain (e.g. render.com vs tryrender.ai)
+    alt_domains = set(re.findall(r"@([a-z0-9.-]+\.[a-z]{2,})", blob))
+    for alt in alt_domains:
+        if alt != dom_low and dom_base not in alt and not alt.endswith(("ashbyhq.com", "greenhouse.io", "lever.co", "gmail.com")):
+            return False
+
+    # If domain base doesn't match company name (e.g. tryrender.ai vs "Render"), REQUIRE exact domain in blob
+    if dom_base != re.sub(r"[^a-z0-9]", "", name_low):
+        return False
+
+    if len(name_low) < 6 or len(dom_base) < 6:
         return False
 
     name_exact = bool(re.search(rf"\b{re.escape(name_low)}\b", blob))
-    comp_match = any(fuzz.token_sort_ratio(name_low, (j.company or "").lower()) >= 88 for j in jobs[:5])
+    comp_match = any(fuzz.token_sort_ratio(name_low, (j.company or "").lower()) >= 92 for j in jobs[:5])
     return name_exact and comp_match
 
 
@@ -186,31 +196,34 @@ async def fetch_board_jobs_safe(ats_type: str, slug: str) -> list[Any]:
 
 
 def normalize_ats_jobs(jobs: list[Any], domain: str, ats_type: str, ats_slug: str) -> list[dict[str, Any]]:
-    """Zero-LLM deterministic normalization from kalil0321/ats-scrapers Job -> Supabase row."""
+    """Zero-LLM deterministic normalization from kalil0321/ats-scrapers Job -> clean Supabase row."""
     now_iso = datetime.now(timezone.utc).isoformat()
     out: list[dict[str, Any]] = []
     seen_ids: set[str] = set()
     for j in jobs:
+        title = (j.title or "").strip()
+        if not title or TEST_TITLE_RE.match(title):
+            continue
         gid = j.global_id or f"{ats_type}:{ats_slug}:{j.ats_id or j.url}"
         if gid in seen_ids:
             continue
         seen_ids.add(gid)
-        desc = (j.description or "").strip()
-        title = (j.title or "").strip()
+
+        desc_plain = clean_plain_text(j.description or "")
         dept = (j.department or "").strip()
         loc = (j.location or "").strip()
         wtype = str(j.workplace_type or "").lower()
         if not wtype or wtype == "none":
             if j.is_remote:
                 wtype = "remote"
-            elif "hybrid" in f"{loc} {desc[:400]}".lower():
+            elif "hybrid" in f"{loc} {desc_plain[:400]}".lower():
                 wtype = "hybrid"
             elif loc:
                 wtype = "onsite"
             else:
                 wtype = "unknown"
 
-        skills = extract_skills(title, desc)
+        skills = extract_skills(title, desc_plain)
         if j.skill_requirements:
             for sr in j.skill_requirements:
                 if sr.label and sr.label not in skills:
@@ -221,17 +234,21 @@ def normalize_ats_jobs(jobs: list[Any], domain: str, ats_type: str, ats_slug: st
         scur = j.salary_currency
         sper = j.salary_period
         ssum = (j.salary_summary or "")[:200]
+        # Filter bogus test numbers like "1" or "10" from BambooHR
+        if smin is not None and smin < 1000 and str(sper or "").upper() != "HOUR":
+            smin = smax = scur = sper = None
+            ssum = ""
         if smin is None and smax is None:
-            rlo, rhi, rcur, rsum = extract_salary_from_text(desc)
+            rlo, rhi, rcur, rsum = extract_salary_from_text(desc_plain)
             if rlo is not None:
                 smin, smax, scur, sper, ssum = rlo, rhi, rcur, "YEAR", rsum
 
         country_iso = (j.country_iso or "").upper() or infer_country_from_location(loc)
-        offers_equity = bool(EQUITY_RE.search(desc[:3000])) or any(
+        offers_equity = bool(EQUITY_RE.search(desc_plain[:3000])) or any(
             c.kind == "equity" for c in (j.compensation_components or [])
         )
 
-        hash_input = f"{title}|{dept}|{loc}|{wtype}|{smin}|{smax}|{desc[:2000]}"
+        hash_input = f"{title}|{dept}|{loc}|{wtype}|{smin}|{smax}|{desc_plain[:2000]}"
         chash = hashlib.sha256(hash_input.encode("utf-8", errors="ignore")).hexdigest()[:24]
 
         out.append(
@@ -261,8 +278,7 @@ def normalize_ats_jobs(jobs: list[Any], domain: str, ats_type: str, ats_slug: st
                 "salary_summary": ssum,
                 "offers_equity": offers_equity,
                 "required_skills": skills[:20],
-                "description_plain": desc[:15000],
-                "raw_json": j.raw if isinstance(j.raw, dict) else {},
+                "description_plain": desc_plain[:15000],
                 "data_sources": [f"ats_scrapers:{ats_type}"],
                 "content_hash": chash,
                 "status": "open",
@@ -287,7 +303,7 @@ async def detect_ats_deterministic(
 ) -> dict[str, Any]:
     """
     Tier 1: Check homepage/careers URLs directly + get_scraper_for_url() -> confidence 100.
-    Tier 2: Check ats_scrapers.find_company() (strict fuzz>=85) + slug probes with strict domain proof.
+    Tier 2: Check ats_scrapers.find_company() (strict fuzz>=88) + slug probes with strict domain proof.
     Tier 3: Check if company posts native jobs on its own website -> careers_type='custom_website'.
     """
     direct_candidates: list[tuple[str, str, str]] = []
@@ -351,10 +367,9 @@ async def detect_ats_deterministic(
     try:
         df = find_company(company_name)
         if len(df) > 0:
-            for _, row in df.head(8).iterrows():
+            for _, row in df.head(6).iterrows():
                 cand_name = str(row.get("name") or "")
-                # Prevent substring collisions like 'Chute' -> 'Deschutes Brewery'
-                if fuzz.token_sort_ratio(company_name.lower(), cand_name.lower()) >= 85:
+                if fuzz.token_sort_ratio(company_name.lower(), cand_name.lower()) >= 88:
                     probe_list.append((str(row["ats"]), str(row["slug"]), f"find_company:{row['url']}"))
     except Exception:
         pass
@@ -419,5 +434,6 @@ async def detect_ats_deterministic(
         "careers_url": careers_urls[0] if careers_urls else "",
         "custom_careers_evidence": "",
         "review_candidate": review_candidate,
+        "has_careers_signal": bool(careers_urls or fetched_careers or review_candidate),
         "jobs": [],
     }

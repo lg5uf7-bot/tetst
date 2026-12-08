@@ -17,9 +17,9 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from src.agents import run_founders_ceo_agent, run_startup_classifier_agent
+from src.agents import LLMExecutionError, run_founders_ceo_agent, run_startup_classifier_agent
 from src.ats_engine import fetch_board_jobs_safe, normalize_ats_jobs
-from src.config import get_settings
+from src.config import RunTelemetry, get_settings
 from src.free_tools import FreeToolkit, sha256_text
 from src.supabase_client import SupabaseREST, utc_now_iso
 
@@ -145,59 +145,62 @@ async def refresh_stale_startups(db: SupabaseREST, toolkit: FreeToolkit, limit: 
             continue
 
         # Changed or missing CEO -> run only the needed sub-agent(s)
-        if new_hash != s.get("content_hash"):
-            gh_cand = (s.get("github_url") or "").rstrip("/").split("/")[-1] or domain.split(".")[0]
-            gh_data = await toolkit.fetch_github_org(gh_cand, domain)
-            cls, _ = await run_startup_classifier_agent(toolkit, s, home, gh_data)
-            db.patch(
-                "startups",
-                {"domain": f"eq.{domain}"},
-                {
-                    "primary_category": cls.primary_category,
-                    "sub_categories": cls.sub_categories,
-                    "smart_tags": cls.smart_tags,
-                    "use_cases": cls.use_cases,
-                    "ai_tier": cls.ai_tier,
-                    "what_sets_it_apart": cls.what_sets_it_apart,
-                    "content_hash": new_hash,
-                    "last_verified_at": now_iso,
-                    "last_enriched_at": now_iso,
-                    "next_due_at": next_due,
-                    "updated_at": now_iso,
-                },
-            )
-            startups_updated += 1
+        try:
+            if new_hash != s.get("content_hash"):
+                gh_cand = (s.get("github_url") or "").rstrip("/").split("/")[-1] or domain.split(".")[0]
+                gh_data = await toolkit.fetch_github_org(gh_cand, domain)
+                cls, _ = await run_startup_classifier_agent(toolkit, s, home, gh_data)
+                db.patch(
+                    "startups",
+                    {"domain": f"eq.{domain}"},
+                    {
+                        "primary_category": cls.primary_category,
+                        "sub_categories": cls.sub_categories,
+                        "smart_tags": cls.smart_tags,
+                        "use_cases": cls.use_cases,
+                        "ai_tier": cls.ai_tier,
+                        "what_sets_it_apart": cls.what_sets_it_apart,
+                        "content_hash": new_hash,
+                        "last_verified_at": now_iso,
+                        "last_enriched_at": now_iso,
+                        "next_due_at": next_due,
+                        "updated_at": now_iso,
+                    },
+                )
+                startups_updated += 1
 
-        if not existing_founders or not has_ceo or new_hash != s.get("content_hash"):
-            seed_people = list(yc_dp.get("founders") or [])
-            f_out = await run_founders_ceo_agent(toolkit, domain, s["name"], seed_people)
-            f_rows = [
-                {
-                    "startup_domain": domain,
-                    "name_key": f.full_name.strip().lower(),
-                    "full_name": f.full_name.strip(),
-                    "role_type": f.role_type,
-                    "title": f.title,
-                    "is_current": f.is_current,
-                    "headline": f.headline[:240],
-                    "location": f.location[:120],
-                    "bio": f.bio[:1000],
-                    "avatar_url": f.avatar_url,
-                    "social_links": f.social_links,
-                    "past_companies": f.past_companies,
-                    "education": f.education,
-                    "is_repeat_founder": f.is_repeat_founder,
-                    "sources_used": f.sources_used,
-                    "evidence_url": f.evidence_url,
-                    "confidence": f.confidence,
-                    "last_verified_at": now_iso,
-                    "updated_at": now_iso,
-                }
-                for f in f_out.founders
-            ]
-            if f_rows:
-                db.upsert_batch("founders", f_rows, on_conflict="startup_domain,name_key")
-                founders_updated += len(f_rows)
+            if not existing_founders or not has_ceo or new_hash != s.get("content_hash"):
+                seed_people = list(yc_dp.get("founders") or [])
+                f_out = await run_founders_ceo_agent(toolkit, domain, s["name"], seed_people)
+                f_rows = [
+                    {
+                        "startup_domain": domain,
+                        "name_key": f.full_name.strip().lower(),
+                        "full_name": f.full_name.strip(),
+                        "role_type": f.role_type,
+                        "title": f.title,
+                        "is_current": f.is_current,
+                        "headline": f.headline[:240],
+                        "location": f.location[:120],
+                        "bio": f.bio[:1000],
+                        "avatar_url": f.avatar_url,
+                        "social_links": f.social_links,
+                        "past_companies": f.past_companies,
+                        "education": f.education,
+                        "is_repeat_founder": f.is_repeat_founder,
+                        "sources_used": f.sources_used,
+                        "evidence_url": f.evidence_url,
+                        "confidence": f.confidence,
+                        "last_verified_at": now_iso,
+                        "updated_at": now_iso,
+                    }
+                    for f in f_out.founders
+                ]
+                if f_rows:
+                    db.upsert_batch("founders", f_rows, on_conflict="startup_domain,name_key")
+                    founders_updated += len(f_rows)
+        except LLMExecutionError as exc:
+            print(f"  [!] Stale LLM refresh failed for {domain}: {exc}")
 
     return startups_updated, founders_updated
 
@@ -209,7 +212,8 @@ async def run_refresh(do_jobs: bool, do_stale: bool, stale_limit: int) -> None:
         raise RuntimeError("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required for refresh_due.py")
 
     db = SupabaseREST(cfg.supabase_url, cfg.supabase_service_role_key)
-    toolkit = FreeToolkit(cfg)
+    telemetry = RunTelemetry()
+    toolkit = FreeToolkit(cfg, telemetry=telemetry)
     db_run_id = db.start_run("refresh_due")
     try:
         boards = opened = updated = closed = s_upd = f_upd = 0
@@ -218,16 +222,18 @@ async def run_refresh(do_jobs: bool, do_stale: bool, stale_limit: int) -> None:
         if do_stale:
             s_upd, f_upd = await refresh_stale_startups(db, toolkit, limit=stale_limit)
 
+        run_status = "partial_failure" if (telemetry.llm_failed > 0 or telemetry.tool_errors) else "success"
         db.finish_run(
             db_run_id,
             t0,
-            "success",
+            run_status,
             startups_synced=s_upd,
             founders_synced=f_upd,
             boards_polled=boards,
             jobs_opened=opened,
             jobs_updated=updated,
             jobs_closed=closed,
+            notes=telemetry.summary(),
         )
         print(
             f"[refresh] Done in {time.time() - t0:.1f}s -> boards={boards}, opened={opened}, updated={updated}, closed={closed}, stale_startups={s_upd}, founders={f_upd}"

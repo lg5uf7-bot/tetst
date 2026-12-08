@@ -33,7 +33,6 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           TINYFISH_API_KEY: ${{ secrets.TINYFISH_API_KEY }}
           MONID_API_KEY: ${{ secrets.MONID_API_KEY }}
-          CONTEXT_DEV_API_KEY: ${{ secrets.CONTEXT_DEV_API_KEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           if [ "${{ github.event.inputs.run_stale }}" = "true" ] || [ "$(date +%u)" = "7" ]; then

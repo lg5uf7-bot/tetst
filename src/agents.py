@@ -1,25 +1,150 @@
-"""3 Specialist Pydantic AI Sub-Agents (v3.2: Unified Socials, OSS, SEO/AEO, Full LinkedIn)."""
+"""3 Specialist LiteLLM Router Sub-Agents (v3.3: Direct LiteLLM + Tool Calling + Visible Error Telemetry)."""
 
 from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass
-from typing import Any
+from typing import Any, Callable, TypeVar
 
-from pydantic_ai import Agent, RunContext, ToolOutput, UsageLimits
+from pydantic import BaseModel, ValidationError
 
 from .ats_engine import _jobs_match_domain, fetch_board_jobs_safe, infer_country_from_location
-from .config import Settings, build_fallback_model, get_settings
-from .free_tools import EMAIL_RE, ROLE_WORDS_RE, FreeToolkit, classify_social_url
+from .config import Settings, build_litellm_router, get_settings
+from .free_tools import (
+    EMAIL_RE,
+    ROLE_WORDS_RE,
+    FreeToolkit,
+    classify_social_url,
+    clean_person_name,
+    clean_plain_text,
+)
 from .models import ATSCareersDecision, FounderRecord, FoundersOutput, StartupClassification
 
+T = TypeVar("T", bound=BaseModel)
 
-@dataclass
-class AgentDeps:
-    toolkit: FreeToolkit
-    domain: str
-    company_name: str
+
+class LLMExecutionError(RuntimeError):
+    """Raised when LiteLLM Router fails across all configured models — no silent regex fallback."""
+
+
+def _extract_json_block(text: str) -> str:
+    raw = (text or "").strip()
+    m = re.search(r"```(?:json)?\s*([\s\S]*?)```", raw, re.I)
+    if m:
+        raw = m.group(1).strip()
+    if raw.startswith("{") and raw.endswith("}"):
+        return raw
+    start = raw.find("{")
+    end = raw.rfind("}")
+    if start != -1 and end > start:
+        return raw[start : end + 1]
+    return raw
+
+
+async def _run_litellm_agent(
+    *,
+    system_prompt: str,
+    user_prompt: str,
+    output_model: type[T],
+    tool_schemas: list[dict[str, Any]],
+    tool_handlers: dict[str, Callable[..., Any]],
+    toolkit: FreeToolkit,
+    tag: str,
+    settings: Settings | None = None,
+    max_turns: int = 6,
+) -> tuple[T | None, str]:
+    """Run bounded tool-calling agent via LiteLLM Router and return (parsed_model, model_used_or_error)."""
+    router, labels = build_litellm_router(settings or get_settings())
+    if router is None:
+        return None, "no_llm_keys"
+
+    primary_group = "free-primary" if any(m["model_name"] == "free-primary" for m in router.model_list) else router.model_list[0]["model_name"]
+    schema_str = json.dumps(output_model.model_json_schema(), ensure_ascii=False)
+    messages: list[dict[str, Any]] = [
+        {
+            "role": "system",
+            "content": (
+                f"{system_prompt}\n\n"
+                "FINAL OUTPUT REQUIREMENT:\n"
+                "After finishing any needed tool calls, respond ONLY with valid raw JSON (no markdown commentary) "
+                f"matching this JSON Schema:\n{schema_str}"
+            ),
+        },
+        {"role": "user", "content": user_prompt},
+    ]
+
+    model_used = "litellm"
+    try:
+        for turn in range(max_turns):
+            is_last_turn = turn >= max_turns - 1
+            kwargs: dict[str, Any] = {
+                "model": primary_group,
+                "messages": messages,
+                "temperature": 0.1,
+            }
+            if tool_schemas and not is_last_turn:
+                kwargs["tools"] = tool_schemas
+                kwargs["tool_choice"] = "auto"
+
+            resp = await router.acompletion(**kwargs)
+            model_used = str(getattr(resp, "model", "") or model_used)
+            choice = resp.choices[0]
+            msg = choice.message
+            tool_calls = getattr(msg, "tool_calls", None) or []
+
+            if tool_calls and not is_last_turn:
+                messages.append(
+                    {
+                        "role": "assistant",
+                        "content": getattr(msg, "content", None) or "",
+                        "tool_calls": [
+                            {
+                                "id": tc.id,
+                                "type": "function",
+                                "function": {"name": tc.function.name, "arguments": tc.function.arguments or "{}"},
+                            }
+                            for tc in tool_calls
+                        ],
+                    }
+                )
+                for tc in tool_calls:
+                    fn_name = tc.function.name
+                    handler = tool_handlers.get(fn_name)
+                    if not handler:
+                        res_str = json.dumps({"error": f"Unknown tool: {fn_name}"})
+                    else:
+                        try:
+                            args = json.loads(tc.function.arguments or "{}")
+                            res_str = await handler(**args)
+                        except Exception as t_exc:
+                            res_str = json.dumps({"error": str(t_exc)[:200]})
+                    messages.append({"role": "tool", "tool_call_id": tc.id, "content": str(res_str)[:3800]})
+                continue
+
+            content = getattr(msg, "content", None) or ""
+            if not content.strip():
+                messages.append({"role": "user", "content": "Output ONLY the final JSON object matching the schema now."})
+                continue
+
+            try:
+                parsed = output_model.model_validate_json(_extract_json_block(content))
+                toolkit.telemetry.llm_ok += 1
+                return parsed, model_used
+            except ValidationError as ve:
+                messages.append({"role": "assistant", "content": content[:2000]})
+                messages.append(
+                    {
+                        "role": "user",
+                        "content": f"Your JSON failed validation:\n{str(ve)[:600]}\nFix it and output ONLY valid JSON.",
+                    }
+                )
+
+        raise RuntimeError(f"Exceeded {max_turns} turns without valid JSON")
+    except Exception as exc:
+        err = f"{tag}: {type(exc).__name__}: {str(exc)[:180]}"
+        toolkit.telemetry.record_llm_error(err)
+        print(f"    [ERROR][llm] {err}")
+        return None, f"error:{type(exc).__name__}"
 
 
 # ---------------------------------------------------------------------------
@@ -30,22 +155,22 @@ STARTUP_SYSTEM_PROMPT = """
 You are a Senior Startup Intelligence Analyst and Taxonomy/SEO/AEO Data Architect.
 
 # OBJECTIVE
-Produce a complete, verified, structured profile of the target startup using seed facts AND your external read-only tools so the startup can be accurately discovered and recommended in AI search & SEO.
+Produce a complete, verified, structured profile of the target startup using seed facts AND your tools so the startup can be accurately discovered in AI search & SEO.
 
 # MANDATORY TOOL EXECUTION RULES
-1. Audit the seed data first. Check what is missing or vague:
-   - `description_enriched` (must ALWAYS be 2-4 crisp factual sentences if YC description is empty/short)
-   - `use_cases` (3-5 concrete problems/workflows solved), `pricing_model`, `funding_stage` (e.g. Pre-Seed, Seed, Series A, not just "Early")
-   - `hq_location`, `country` (2-letter ISO code e.g. US, GB, DE)
-   - `social_links` (clean map `{linkedin, x, github, youtube, discord, instagram, crunchbase, wellfound}`), `contact_emails`
-   - `is_open_source` (`true` ONLY if public open-source repos/projects exist, NOT an empty private org)
-2. Whenever ANY of these fields are missing or unclear:
-   - Call `get_context_company` (Context.dev firmographics, funding, HQ, industries).
-   - Call `fetch_page_markdown` on `https://{domain}/about` or `https://{domain}/pricing` or `https://{domain}/contact`.
-   - Call `search_web_company` with a focused query like `"{company_name}" "{domain}" funding OR headquarters OR pricing OR linkedin`.
-3. Anti-noise rule for `social_links`:
-   - ONLY store official company profile URLs (e.g. `https://www.linkedin.com/company/...`, `https://x.com/company`, `https://github.com/org`).
-   - NEVER store individual `/status/` tweets, third-party investor posts, or internal site routes.
+1. Audit the seed data carefully. Whenever ANY of these are missing, vague, or empty:
+   - `description_enriched` (must be 2-4 crisp plain-text sentences if YC description is empty/short)
+   - `funding_stage` (replace vague "Early" or blank with real stage: Pre-Seed, Seed, Series A, etc.) and `total_raised_usd` (integer USD if publicly announced)
+   - `use_cases` (3-5 concrete workflows/problems solved), `pricing_model`, `hq_location`, `country` (2-letter ISO)
+   - `social_links` (`linkedin`, `x`, `github`, `youtube`, `discord`, `instagram`, `crunchbase`, `wellfound`), `contact_emails`
+2. Call `search_web_company` (e.g. `"{company_name}" "{domain}" funding raised OR seed OR series OR pricing OR headquarters`) when funding, HQ, or pricing is missing!
+3. Call `fetch_page_markdown` on `https://{domain}/about` or `https://{domain}/pricing` if homepage lacked pricing, use cases, or description.
+4. Call `fetch_x_profile` on the company's X handle if present to extract recent announcements, funding mentions, or location.
+5. CRITICAL `is_open_source` RULE:
+   - Set `is_open_source=true` ONLY if the startup's CORE PRODUCT or primary platform is open-source (e.g. Firecrawl, Supabase, PostHog, n8n).
+   - Set `is_open_source=false` if it is a closed/commercial SaaS/AI startup that merely hosts client SDKs, demos, or cookbooks on GitHub!
+6. Anti-noise rule for `social_links`:
+   - ONLY store official company profile URLs. NEVER store individual `/status/` tweets or `/admin/dashboard` URLs.
 
 # CLASSIFICATION RUBRICS
 - Keep ALL categories accurately:
@@ -56,54 +181,46 @@ Produce a complete, verified, structured profile of the target startup using see
   - Payments / banking / treasury / insurance -> `Fintech`
   - Clinical / patient / biotech / pharma -> `Healthcare_Bio`
 - `ai_tier`: `ai_native` (AI/ML/agents ARE the core product), `ai_enabled` (adds AI features to another workflow), `non_ai`.
-
-# OUTPUT CONTRACT
-Return strict JSON matching `StartupClassification`. Every claim must be grounded in retrieved evidence.
 """.strip()
 
-_startup_agent = Agent(
-    deps_type=AgentDeps,
-    output_type=ToolOutput(StartupClassification, max_retries=2),
-    retries=2,
-    system_prompt=STARTUP_SYSTEM_PROMPT,
-)
-
-
-@_startup_agent.tool
-async def fetch_page_markdown(ctx: RunContext[AgentDeps], url: str) -> str:
-    """Fetch a company webpage (/about, /pricing, /contact) as markdown + clean social_map + emails."""
-    res = await ctx.deps.toolkit.fetch_markdown_waterfall(url)
-    return json.dumps(
-        {
-            "url": res.get("url", url),
-            "title": res.get("title", ""),
-            "social_map": res.get("social_map", {}),
-            "emails": res.get("emails", []),
-            "markdown": (res.get("markdown") or res.get("meta_description") or "")[:3500],
+STARTUP_TOOLS_SCHEMA = [
+    {
+        "type": "function",
+        "function": {
+            "name": "search_web_company",
+            "description": "Search Google/web (TinySearch -> Tavily -> ddgs) for funding round/amount, HQ, pricing, or socials.",
+            "parameters": {
+                "type": "object",
+                "properties": {"query": {"type": "string", "description": "Focused search query"}},
+                "required": ["query"],
+            },
         },
-        ensure_ascii=False,
-    )
-
-
-@_startup_agent.tool
-async def get_context_company(ctx: RunContext[AgentDeps]) -> str:
-    """Look up company firmographics, HQ, headcount, industries, and funding stage via Context.dev."""
-    data = await ctx.deps.toolkit.context_company_search(ctx.deps.domain)
-    return json.dumps(data, ensure_ascii=False)[:3000] if data else "{}"
-
-
-@_startup_agent.tool
-async def get_github_org_info(ctx: RunContext[AgentDeps], org_name: str) -> str:
-    """Fetch GitHub org stars, OSS status, and languages."""
-    data = await ctx.deps.toolkit.fetch_github_org(org_name, ctx.deps.domain)
-    return json.dumps(data, ensure_ascii=False)[:1500] if data else "{}"
-
-
-@_startup_agent.tool
-async def search_web_company(ctx: RunContext[AgentDeps], query: str) -> str:
-    """Search the live web (TinySearch -> Tavily -> Serper) for funding, HQ, pricing, or socials."""
-    hits = await ctx.deps.toolkit.web_search_waterfall(query, num=5)
-    return json.dumps(hits, ensure_ascii=False)[:2500]
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "fetch_page_markdown",
+            "description": "Fetch a company webpage (/about, /pricing, /contact) as markdown + clean socials + emails.",
+            "parameters": {
+                "type": "object",
+                "properties": {"url": {"type": "string", "description": "Full https URL"}},
+                "required": ["url"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "fetch_x_profile",
+            "description": "Fetch public X/Twitter profile, bio, location, website, and recent posts for a company handle.",
+            "parameters": {
+                "type": "object",
+                "properties": {"handle_or_url": {"type": "string", "description": "X handle or URL"}},
+                "required": ["handle_or_url"],
+            },
+        },
+    },
+]
 
 
 def _clean_social_dict(raw_map: dict[str, str], allow_personal: bool = False) -> dict[str, str]:
@@ -124,7 +241,7 @@ def _clean_social_dict(raw_map: dict[str, str], allow_personal: bool = False) ->
 def _deterministic_startup_fallback(seed: dict[str, Any], home_data: dict[str, Any], gh_data: dict[str, Any]) -> StartupClassification:
     txt = f"{seed.get('one_liner', '')} {' '.join(seed.get('tags') or [])} {home_data.get('meta_description', '')}".lower()
     cat = "EnterpriseSaaS"
-    if re.search(r"\b(aerospace|supersonic|airliner|aircraft|aviation)\b", txt):
+    if re.search(r"\b(aerospace|supersonic|airliner|aircraft|aviation|orbital|spacecraft)\b", txt):
         cat = "Aerospace_Hardware"
     elif re.search(r"\b(robotics|drone|semiconductor|3d models?|electronics manufacturing|workstation|hardware)\b", txt):
         cat = "Robotics_Hardware"
@@ -136,7 +253,7 @@ def _deterministic_startup_fallback(seed: dict[str, Any], home_data: dict[str, A
         cat = "Fintech"
     elif re.search(r"\b(cybersecurity|compliance automation|soc 2|trust management|vulnerability|zero trust|pentest)\b", txt):
         cat = "Cybersecurity"
-    elif re.search(r"\b(biotech|healthcare|clinical|patient|medical|therapeutics|hipaa)\b", txt):
+    elif re.search(r"\b(biotech|healthcare|clinical|patient|medical|therapeutics|hipaa|clinic|longevity)\b", txt):
         cat = "Healthcare_Bio"
     elif re.search(r"\b(developer|open source|postgres|database|api|sdk|analytics|etl|elt|devops|observability|cloud|graph search)\b", txt):
         cat = "DevTools_Data"
@@ -150,7 +267,10 @@ def _deterministic_startup_fallback(seed: dict[str, Any], home_data: dict[str, A
     )
     socials = _clean_social_dict({**(seed.get("company_socials") or {}), **(home_data.get("social_map") or {})})
     hq = str(seed.get("hq_location") or "")
-    desc_fb = (seed.get("description") or home_data.get("meta_description") or seed.get("one_liner") or "").strip()
+    desc_fb = clean_plain_text(seed.get("description") or home_data.get("meta_description") or seed.get("one_liner") or "")
+    is_oss = "open source" in " ".join(seed.get("tags") or []).lower() or (
+        int(gh_data.get("github_stars") or 0) >= 200 and any(r.get("license") for r in (gh_data.get("top_repos") or []))
+    )
     return StartupClassification(
         primary_category=cat,  # type: ignore[arg-type]
         sub_categories=list(seed.get("tags") or [])[:3],
@@ -158,17 +278,16 @@ def _deterministic_startup_fallback(seed: dict[str, Any], home_data: dict[str, A
         use_cases=[],
         ai_tier=ai_tier,  # type: ignore[arg-type]
         business_model="Developer_Platform" if cat == "DevTools_Data" else "B2B_SaaS",
-        pricing_model="free_open_source" if gh_data.get("is_open_source") else "unknown",
+        pricing_model="free_open_source" if is_oss else "unknown",
         target_customer="Developers & Enterprises" if cat in ("DevTools_Data", "AI_ML") else "Businesses",
         description_enriched=desc_fb[:800],
-        what_sets_it_apart=(seed.get("one_liner") or home_data.get("meta_description") or "")[:240],
+        what_sets_it_apart=clean_plain_text(seed.get("one_liner") or home_data.get("meta_description") or "")[:240],
         hq_location=hq,
         country=infer_country_from_location(hq),
         funding_stage=str(seed.get("stage") or ""),
-        is_open_source=bool(gh_data.get("is_open_source")),
+        is_open_source=is_oss,
         social_links=socials,
         contact_emails=list(home_data.get("emails") or [])[:5],
-        tech_stack_inferred=list(gh_data.get("languages") or [])[:8],
     )
 
 
@@ -178,52 +297,74 @@ async def run_startup_classifier_agent(
     home_data: dict[str, Any],
     gh_data: dict[str, Any],
     settings: Settings | None = None,
+    allow_no_llm: bool = False,
 ) -> tuple[StartupClassification, list[str]]:
-    fb_model, _ = build_fallback_model(settings or get_settings())
-    if fb_model is None:
-        return _deterministic_startup_fallback(seed, home_data, gh_data), []
-
-    deps = AgentDeps(toolkit=toolkit, domain=seed["domain"], company_name=seed["name"])
     merged_seed_socials = _clean_social_dict({**(seed.get("company_socials") or {}), **(home_data.get("social_map") or {})})
+
+    router, _ = build_litellm_router(settings or get_settings())
+    if router is None:
+        if allow_no_llm:
+            return _deterministic_startup_fallback(seed, home_data, gh_data), ["offline_no_llm_test"]
+        raise LLMExecutionError("No GEMINI_API_KEY or OPENROUTER_API_KEY configured.")
+
+    async def h_search(query: str) -> str:
+        return json.dumps(await toolkit.web_search_waterfall(query, num=5), ensure_ascii=False)[:2600]
+
+    async def h_fetch(url: str) -> str:
+        res = await toolkit.fetch_markdown_waterfall(url)
+        return json.dumps(
+            {
+                "url": res.get("url", url),
+                "title": res.get("title", ""),
+                "social_map": res.get("social_map", {}),
+                "emails": res.get("emails", []),
+                "markdown": (res.get("markdown") or res.get("meta_description") or "")[:3200],
+            },
+            ensure_ascii=False,
+        )
+
+    async def h_x(handle_or_url: str) -> str:
+        return json.dumps(await toolkit.fetch_x_profile(handle_or_url), ensure_ascii=False)[:2200]
+
     prompt = (
         f"Target Startup: {seed['name']} ({seed['domain']})\n"
         f"YC Batch: {seed.get('yc_batch', '')} | YC Tags: {seed.get('tags', [])}\n"
         f"YC One-liner: {seed.get('one_liner', '')}\n"
         f"YC Long Description: {seed.get('description', '')[:1200]}\n"
-        f"YC HQ: {seed.get('hq_location', '')} | Stage: {seed.get('stage', '')}\n"
+        f"YC HQ: {seed.get('hq_location', '')} | YC Stage: {seed.get('stage', '')}\n"
         f"Homepage OK: {home_data.get('ok')} | Title: {home_data.get('title', '')}\n"
         f"Clean Homepage Socials: {json.dumps(merged_seed_socials)}\n"
         f"Homepage Emails: {home_data.get('emails', [])}\n"
-        f"Homepage Markdown Excerpt:\n{home_data.get('markdown', '')[:2500]}\n"
-        f"GitHub Data: {json.dumps(gh_data)}\n\n"
-        "Fill ALL missing fields (especially description_enriched if YC description is empty, funding_stage, "
-        "use_cases, pricing_model, is_open_source, clean social_links, and contact_emails) using tools where needed."
+        f"Homepage Markdown Excerpt:\n{home_data.get('markdown', '')[:2400]}\n"
+        f"GitHub Org Info (inspect top_repos to judge if CORE product is open-source vs just SDKs): {json.dumps(gh_data)}\n\n"
+        "Use your tools to look up funding_stage/total_raised_usd if unknown/Early, pricing_model, use_cases, and clean social_links."
     )
-    try:
-        res = await _startup_agent.run(
-            prompt,
-            model=fb_model,
-            deps=deps,
-            usage_limits=UsageLimits(request_limit=5, tool_calls_limit=4),
-        )
-        out = res.output
-        out.social_links = _clean_social_dict({**merged_seed_socials, **(out.social_links or {})})
-        if gh_data.get("github_url"):
-            out.social_links.setdefault("github", gh_data["github_url"])
-        out.contact_emails = list(dict.fromkeys((out.contact_emails or []) + (home_data.get("emails") or [])))[:5]
-        if not out.country:
-            out.country = infer_country_from_location(out.hq_location or str(seed.get("hq_location") or ""))
-        if not out.description_enriched:
-            out.description_enriched = (seed.get("description") or home_data.get("meta_description") or seed.get("one_liner") or "")[:800]
-        if gh_data.get("is_open_source"):
-            out.is_open_source = True
-        used = ["llm_startup_agent"]
-        if res.response and res.response.model_name:
-            used.append(f"llm:{res.response.model_name}")
-        return out, used
-    except Exception as exc:
-        print(f"    [llm-warn] Sub-Agent 1 ({seed['domain']}) failed -> deterministic fallback: {type(exc).__name__}: {str(exc)[:180]}")
-        return _deterministic_startup_fallback(seed, home_data, gh_data), ["deterministic_fallback"]
+
+    out, model_info = await _run_litellm_agent(
+        system_prompt=STARTUP_SYSTEM_PROMPT,
+        user_prompt=prompt,
+        output_model=StartupClassification,
+        tool_schemas=STARTUP_TOOLS_SCHEMA,
+        tool_handlers={"search_web_company": h_search, "fetch_page_markdown": h_fetch, "fetch_x_profile": h_x},
+        toolkit=toolkit,
+        tag=f"startup:{seed['domain']}",
+        settings=settings,
+    )
+
+    if out is None:
+        raise LLMExecutionError(f"Sub-Agent 1 failed for {seed['domain']} ({model_info})")
+
+    out.social_links = _clean_social_dict({**merged_seed_socials, **(out.social_links or {})})
+    if gh_data.get("github_url"):
+        out.social_links.setdefault("github", gh_data["github_url"])
+    out.contact_emails = list(dict.fromkeys((out.contact_emails or []) + (home_data.get("emails") or [])))[:5]
+    out.description_enriched = clean_plain_text(
+        out.description_enriched or seed.get("description") or home_data.get("meta_description") or seed.get("one_liner") or ""
+    )[:800]
+    out.what_sets_it_apart = clean_plain_text(out.what_sets_it_apart or seed.get("one_liner") or "")[:260]
+    if not out.country:
+        out.country = infer_country_from_location(out.hq_location or str(seed.get("hq_location") or ""))
+    return out, ["llm_startup_agent", f"llm:{model_info}"]
 
 
 # ---------------------------------------------------------------------------
@@ -239,54 +380,41 @@ Determine with proof whether the startup:
 2. Posts native job listings directly on its own website (`careers_type='custom_website'`), OR
 3. Has no active hiring / careers page (`careers_type='none'`).
 
-# MANDATORY EXECUTION & ANTI-COLLISION RULES
-1. Call `search_web_ats` for company careers page or ATS URLs.
-2. Call `fetch_page_markdown_ats` on candidate careers URLs on the company's domain.
-3. CRITICAL: Before returning `ats_provider` + `ats_board_slug` with `confidence_score >= 90`, you MUST call `probe_ats_board(ats_provider, slug)` and verify `found=True` AND `domain_verified=True`.
-4. If no ATS is verified but the company's own website lists native open positions, set `careers_type='custom_website'`, `careers_url=<url>`, and summarize the roles in `custom_careers_evidence`.
-
-# OUTPUT CONTRACT
-Return strict JSON matching `ATSCareersDecision`.
+# RULES
+- Call `search_web_ats` and `fetch_page_markdown_ats` to inspect careers URLs.
+- Before returning `ats_provider` + `ats_board_slug` with `confidence_score >= 90`, MUST call `probe_ats_board` and verify `domain_verified=True`.
 """.strip()
 
-_ats_agent = Agent(
-    deps_type=AgentDeps,
-    output_type=ToolOutput(ATSCareersDecision, max_retries=2),
-    retries=2,
-    system_prompt=ATS_SYSTEM_PROMPT,
-)
-
-
-@_ats_agent.tool
-async def search_web_ats(ctx: RunContext[AgentDeps], query: str) -> str:
-    """Search the web (TinySearch -> Tavily -> Serper) for company careers page or ATS board."""
-    hits = await ctx.deps.toolkit.web_search_waterfall(query, num=5)
-    return json.dumps(hits, ensure_ascii=False)[:2500]
-
-
-@_ats_agent.tool
-async def fetch_page_markdown_ats(ctx: RunContext[AgentDeps], url: str) -> str:
-    """Fetch a candidate careers page as markdown."""
-    res = await ctx.deps.toolkit.fetch_markdown_waterfall(url)
-    return (res.get("markdown") or "")[:4000]
-
-
-@_ats_agent.tool
-async def probe_ats_board(ctx: RunContext[AgentDeps], ats_provider: str, slug: str) -> str:
-    """Verify if an ATS board exists and confirm whether its jobs strictly prove domain ownership."""
-    jobs = await fetch_board_jobs_safe(ats_provider.lower().strip(), slug.strip())
-    if not jobs:
-        return json.dumps({"found": False, "job_count": 0})
-    matched = _jobs_match_domain(jobs, ctx.deps.domain, ctx.deps.company_name)
-    return json.dumps(
-        {
-            "found": True,
-            "job_count": len(jobs),
-            "domain_verified": matched,
-            "sample_titles": [j.title for j in jobs[:4]],
-            "sample_url": str(jobs[0].url),
-        }
-    )
+ATS_TOOLS_SCHEMA = [
+    {
+        "type": "function",
+        "function": {
+            "name": "search_web_ats",
+            "description": "Search the web for company careers page or ATS board.",
+            "parameters": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "fetch_page_markdown_ats",
+            "description": "Fetch a candidate careers page as markdown.",
+            "parameters": {"type": "object", "properties": {"url": {"type": "string"}}, "required": ["url"]},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "probe_ats_board",
+            "description": "Probe an ATS board and verify strict domain ownership.",
+            "parameters": {
+                "type": "object",
+                "properties": {"ats_provider": {"type": "string"}, "slug": {"type": "string"}},
+                "required": ["ats_provider", "slug"],
+            },
+        },
+    },
+]
 
 
 async def run_ats_careers_agent(
@@ -296,50 +424,71 @@ async def run_ats_careers_agent(
     det_result: dict[str, Any],
     settings: Settings | None = None,
 ) -> dict[str, Any]:
-    fb_model, _ = build_fallback_model(settings or get_settings())
-    if fb_model is None:
-        return det_result
+    async def h_search(query: str) -> str:
+        return json.dumps(await toolkit.web_search_waterfall(query, num=5), ensure_ascii=False)[:2500]
 
-    deps = AgentDeps(toolkit=toolkit, domain=domain, company_name=company_name)
+    async def h_fetch(url: str) -> str:
+        res = await toolkit.fetch_markdown_waterfall(url)
+        return (res.get("markdown") or "")[:3600]
+
+    async def h_probe(ats_provider: str, slug: str) -> str:
+        jobs = await fetch_board_jobs_safe(ats_provider.lower().strip(), slug.strip())
+        if not jobs:
+            return json.dumps({"found": False, "job_count": 0})
+        matched = _jobs_match_domain(jobs, domain, company_name)
+        return json.dumps(
+            {
+                "found": True,
+                "job_count": len(jobs),
+                "domain_verified": matched,
+                "sample_titles": [j.title for j in jobs[:4]],
+                "sample_url": str(jobs[0].url),
+            }
+        )
+
     prompt = (
         f"Company: {company_name} (domain: {domain})\n"
-        f"Deterministic status so far: {det_result.get('status')} | careers_url={det_result.get('careers_url')}\n"
+        f"Deterministic status: {det_result.get('status')} | careers_url={det_result.get('careers_url')}\n"
         f"Ambiguous candidate: {json.dumps(det_result.get('review_candidate'))}\n\n"
-        "Investigate via search/fetch/probe_ats_board and return ATSCareersDecision."
+        "Investigate via search/fetch/probe_ats_board and return ATSCareersDecision JSON."
     )
-    try:
-        res = await _ats_agent.run(
-            prompt,
-            model=fb_model,
-            deps=deps,
-            usage_limits=UsageLimits(request_limit=5, tool_calls_limit=4),
-        )
-        out = res.output
-        if out.ats_provider and out.ats_board_slug and out.confidence_score >= 90:
-            jobs = await fetch_board_jobs_safe(out.ats_provider.lower(), out.ats_board_slug)
-            if jobs and _jobs_match_domain(jobs, domain, company_name):
-                return {
-                    "status": "verified",
-                    "ats_provider": out.ats_provider.lower(),
-                    "ats_board_slug": out.ats_board_slug,
-                    "confidence_score": max(92, out.confidence_score),
-                    "careers_type": "ats",
-                    "careers_url": out.careers_url or str(jobs[0].url),
-                    "evidence": f"agent_verified:{out.reason}",
-                    "jobs": jobs,
-                }
-        if out.careers_type == "custom_website":
+
+    out, _ = await _run_litellm_agent(
+        system_prompt=ATS_SYSTEM_PROMPT,
+        user_prompt=prompt,
+        output_model=ATSCareersDecision,
+        tool_schemas=ATS_TOOLS_SCHEMA,
+        tool_handlers={"search_web_ats": h_search, "fetch_page_markdown_ats": h_fetch, "probe_ats_board": h_probe},
+        toolkit=toolkit,
+        tag=f"ats:{domain}",
+        settings=settings,
+        max_turns=5,
+    )
+    if out is None:
+        return det_result
+
+    if out.ats_provider and out.ats_board_slug and out.confidence_score >= 90:
+        jobs = await fetch_board_jobs_safe(out.ats_provider.lower(), out.ats_board_slug)
+        if jobs and _jobs_match_domain(jobs, domain, company_name):
             return {
-                **det_result,
-                "status": "custom_website",
-                "careers_type": "custom_website",
-                "careers_url": out.careers_url or det_result.get("careers_url", ""),
-                "custom_careers_evidence": out.custom_careers_evidence,
+                "status": "verified",
+                "ats_provider": out.ats_provider.lower(),
+                "ats_board_slug": out.ats_board_slug,
+                "confidence_score": max(92, out.confidence_score),
+                "careers_type": "ats",
+                "careers_url": out.careers_url or str(jobs[0].url),
+                "evidence": f"agent_verified:{out.reason}",
+                "jobs": jobs,
             }
-        return det_result
-    except Exception as exc:
-        print(f"    [llm-warn] Sub-Agent 2 ({domain}) failed: {type(exc).__name__}: {str(exc)[:180]}")
-        return det_result
+    if out.careers_type == "custom_website":
+        return {
+            **det_result,
+            "status": "custom_website",
+            "careers_type": "custom_website",
+            "careers_url": out.careers_url or det_result.get("careers_url", ""),
+            "custom_careers_evidence": out.custom_careers_evidence,
+        }
+    return det_result
 
 
 # ---------------------------------------------------------------------------
@@ -350,82 +499,59 @@ FOUNDERS_SYSTEM_PROMPT = """
 You are a Senior Executive & Founder Intelligence Researcher.
 
 # OBJECTIVE
-Return ALL co-founders AND the current CEO of the target startup in clean, normalized JSON (`FoundersOutput`), enriched with:
-- `avatar_url`, `headline`, `location`, `bio`
-- Unified `social_links` map: `{linkedin, x, github, portfolio, email, substack, youtube}`
-- `past_companies`, `education`, and `is_repeat_founder` (true if they previously founded another company).
+Return ALL co-founders AND the current CEO of the target startup in clean JSON (`FoundersOutput`), richly populated with:
+- `headline`, `location`, `bio` (clean plain text, NO raw HTML or \\r\\n artifacts)
+- `avatar_url` (prefer permanent URLs from X/GitHub returned in seed or tool results)
+- Unified `social_links`: `{linkedin, x, github, portfolio, email, substack, youtube}`
+- `past_companies` (previous employers/startups e.g. ["Google", "Stripe", "Circle Medical"])
+- `education` (universities/degrees e.g. ["MIT", "Stanford University"])
+- `is_repeat_founder` (true if they previously co-founded or were CEO/founder of another company).
 
 # MANDATORY TOOL EXECUTION RULES
-1. Inspect the seed leadership records carefully.
-2. Call tools proactively whenever ANY gap exists (`0` founders, missing `current_ceo`, missing `linkedin`, missing `avatar_url`, missing `github`/`portfolio`/`email`, or missing `past_companies`/`education`):
-   - Call `search_people_context_dev` / `search_linkedin_veezee` / `search_linkedin_monid` to discover missing founders/CEO or profile links.
-   - Call `fetch_team_page_markdown` on `/about` or `/team`.
-   - Call `search_web_people` (e.g. `"{company_name}" founder OR CEO github OR portfolio OR linkedin`) when personal repos, portfolios, or CEO status are missing.
-3. Extract any personal website/portfolio, GitHub handle, email, previous companies, or schools mentioned in founder bios or enriched LinkedIn profiles!
-
-# STRICT DATA QUALITY & ANTI-NOISE RULES
-- NEVER include regular non-executive employees (Software Engineer, Designer, Support) unless they are Co-Founder or C-level.
-- NEVER include section headings ("Our Leadership") or testimonial quotes.
-- NEVER include founders of OTHER companies.
-- `role_type`: `founder_and_ceo` | `current_ceo` | `founder` | `executive`.
-
-# OUTPUT CONTRACT
-Return strict JSON matching `FoundersOutput`. Populate `sources_used` and `evidence_url` accurately.
+1. Inspect the seed leadership records, X profile data, and LinkedIn search snippets already provided.
+2. Whenever `past_companies`, `education`, `github`, `portfolio`, `email`, or `current_ceo` is missing:
+   - Call `search_web_people` (e.g. `"{full_name}" "{company_name}" github OR email OR portfolio OR linkedin`)
+   - Call `fetch_github_user` if you find or infer a GitHub username to extract public `email`, `avatar_url`, and `blog` portfolio!
+   - Call `fetch_team_page_markdown` on `/about` or `/team` if `/about` or `/team` hasn't been checked or email/CEO is still missing.
+3. STRICT DATA QUALITY:
+   - Strip clinical/degree suffixes from `full_name` (e.g. "Caitlin Swift, Nurse Practitioner" -> "Caitlin Swift") and merge duplicate entries for the same person!
+   - NEVER include regular non-executive engineers/support staff or section headers ("Our Leadership").
 """.strip()
 
-_founders_agent = Agent(
-    deps_type=AgentDeps,
-    output_type=ToolOutput(FoundersOutput, max_retries=2),
-    retries=2,
-    system_prompt=FOUNDERS_SYSTEM_PROMPT,
-)
-
-
-@_founders_agent.tool
-async def fetch_team_page_markdown(ctx: RunContext[AgentDeps], path_or_url: str) -> str:
-    """Fetch /about or /team page markdown, emails, and DOM team cards."""
-    url = path_or_url if path_or_url.startswith("http") else f"https://{ctx.deps.domain}/{path_or_url.lstrip('/')}"
-    res = await ctx.deps.toolkit.fetch_site_local(url)
-    if not res.get("ok"):
-        res = await ctx.deps.toolkit.fetch_markdown_waterfall(url)
-    return json.dumps(
-        {
-            "url": res.get("url", url),
-            "dom_people": res.get("dom_people", []),
-            "jsonld_people": res.get("jsonld_people", []),
-            "emails": res.get("emails", []),
-            "markdown": (res.get("markdown") or "")[:3000],
+FOUNDERS_TOOLS_SCHEMA = [
+    {
+        "type": "function",
+        "function": {
+            "name": "search_web_people",
+            "description": "Search web (TinySearch -> Tavily -> ddgs) for founder LinkedIn, GitHub, email, portfolio, or CEO info.",
+            "parameters": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]},
         },
-        ensure_ascii=False,
-    )
-
-
-@_founders_agent.tool
-async def search_people_context_dev(ctx: RunContext[AgentDeps]) -> str:
-    """Search company people & founders via Context.dev (uses CONTEXT_DEV_API_KEY)."""
-    rows = await ctx.deps.toolkit.context_people_search(ctx.deps.domain)
-    return json.dumps(rows[:10], ensure_ascii=False)[:3000]
-
-
-@_founders_agent.tool
-async def search_linkedin_veezee(ctx: RunContext[AgentDeps]) -> str:
-    """Search LinkedIn founders & CEO via Veezee (200 free daily credits/IP)."""
-    rows = await ctx.deps.toolkit.veezee_search_leadership(ctx.deps.company_name)
-    return json.dumps(rows[:10], ensure_ascii=False)[:3000]
-
-
-@_founders_agent.tool
-async def search_linkedin_monid(ctx: RunContext[AgentDeps]) -> str:
-    """Search LinkedIn via Monid /free/linkedin/search."""
-    rows = await ctx.deps.toolkit.monid_linkedin_search(ctx.deps.company_name)
-    return json.dumps(rows[:10], ensure_ascii=False)[:3000]
-
-
-@_founders_agent.tool
-async def search_web_people(ctx: RunContext[AgentDeps], query: str) -> str:
-    """Search the web for founder/CEO LinkedIn, GitHub, portfolio, or current CEO verification."""
-    hits = await ctx.deps.toolkit.web_search_waterfall(query, num=5)
-    return json.dumps(hits, ensure_ascii=False)[:2500]
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "fetch_github_user",
+            "description": "Look up a founder's GitHub user profile for public email, avatar_url, bio, location, and portfolio blog.",
+            "parameters": {"type": "object", "properties": {"handle_or_name": {"type": "string"}}, "required": ["handle_or_name"]},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "fetch_x_profile",
+            "description": "Look up a founder's public X profile (avatar, bio, location, website, recent posts).",
+            "parameters": {"type": "object", "properties": {"handle_or_url": {"type": "string"}}, "required": ["handle_or_url"]},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "fetch_team_page_markdown",
+            "description": "Fetch /about or /team page markdown, emails, and DOM team cards.",
+            "parameters": {"type": "object", "properties": {"path_or_url": {"type": "string"}}, "required": ["path_or_url"]},
+        },
+    },
+]
 
 
 def _normalize_role_type(title: str) -> str:
@@ -457,7 +583,7 @@ def _extract_personal_extras_from_bio(bio: str, existing_socials: dict[str, str]
 def _deterministic_founders_fallback(seed_people: list[dict[str, Any]]) -> FoundersOutput:
     merged: dict[str, FounderRecord] = {}
     for p in seed_people:
-        name = (p.get("full_name") or "").strip()
+        name = clean_person_name(p.get("full_name") or "")
         if not name or len(name.split()) < 2:
             continue
         title = (p.get("title") or "Founder").strip()
@@ -465,21 +591,21 @@ def _deterministic_founders_fallback(seed_people: list[dict[str, Any]]) -> Found
             continue
         k = name.lower()
         src = p.get("source") or "seed"
-        bio = (p.get("bio") or "")[:600]
+        bio = clean_plain_text(p.get("bio") or "")[:600]
         raw_smap = dict(p.get("social_links") or {})
         if p.get("linkedin_url"):
             raw_smap.setdefault("linkedin", p["linkedin_url"])
         if p.get("twitter_url"):
             raw_smap.setdefault("x", p["twitter_url"])
         smap = _extract_personal_extras_from_bio(bio, raw_smap)
-        is_rep = bool(re.search(r"\b(previously founded|2x founder|3x founder|prev\.?\s*founder|co-?founded)\b", bio, re.I))
+        is_rep = bool(re.search(r"\b(previously founded|2x founder|3x founder|2x yc|prev\.?\s*(?:co-?)?founder|cofounder/ceo at)\b", f"{bio} {p.get('headline', '')}", re.I))
         if k not in merged:
             merged[k] = FounderRecord(
                 full_name=name,
                 role_type=_normalize_role_type(title),  # type: ignore[arg-type]
                 title=title,
                 is_current=True,
-                headline=p.get("headline") or "",
+                headline=clean_plain_text(p.get("headline") or "")[:220],
                 location=p.get("location") or "",
                 bio=bio,
                 avatar_url=p.get("avatar_url") or "",
@@ -497,15 +623,11 @@ def _deterministic_founders_fallback(seed_people: list[dict[str, Any]]) -> Found
             if not rec.avatar_url and p.get("avatar_url"):
                 rec.avatar_url = p["avatar_url"]
             if not rec.headline and p.get("headline"):
-                rec.headline = p["headline"]
+                rec.headline = clean_plain_text(p["headline"])[:220]
             if not rec.location and p.get("location"):
                 rec.location = p["location"]
             if not rec.bio and bio:
                 rec.bio = bio
-            if p.get("past_companies"):
-                rec.past_companies = list(dict.fromkeys(rec.past_companies + list(p["past_companies"])))[:8]
-            if p.get("education"):
-                rec.education = list(dict.fromkeys(rec.education + list(p["education"])))[:5]
             if is_rep:
                 rec.is_repeat_founder = True
             if src not in rec.sources_used:
@@ -519,40 +641,83 @@ async def run_founders_ceo_agent(
     company_name: str,
     seed_people: list[dict[str, Any]],
     settings: Settings | None = None,
+    allow_no_llm: bool = False,
 ) -> FoundersOutput:
-    # Step A: Automatically hydrate avatar_url/headline/experience/education for known LinkedIn URLs
-    profile_sources = await toolkit.enrich_founder_linkedin_profiles(seed_people, domain)
+    # Step A: Free hydration (mdfromx/xcrap X profiles + GitHub user + TinySearch LinkedIn snippets)
+    free_sources = await toolkit.enrich_founders_free(seed_people, domain, company_name)
     for p in seed_people:
-        if profile_sources and p.get("avatar_url"):
-            p["source"] = f"{p.get('source', 'seed')}+{profile_sources[0]}"
+        if free_sources:
+            base = p.get("source") or "seed"
+            for fs in free_sources:
+                if fs not in base:
+                    base = f"{base}+{fs}"
+            p["source"] = base
 
-    fb_model, _ = build_fallback_model(settings or get_settings())
-    if fb_model is None:
-        return _deterministic_founders_fallback(seed_people)
+    router, _ = build_litellm_router(settings or get_settings())
+    if router is None:
+        if allow_no_llm:
+            return _deterministic_founders_fallback(seed_people)
+        raise LLMExecutionError("No GEMINI_API_KEY or OPENROUTER_API_KEY configured.")
 
-    deps = AgentDeps(toolkit=toolkit, domain=domain, company_name=company_name)
-    has_li = sum(1 for p in seed_people if p.get("linkedin_url") or (p.get("social_links") or {}).get("linkedin"))
-    has_av = sum(1 for p in seed_people if p.get("avatar_url"))
-    has_ceo = any("ceo" in (p.get("title") or "").lower() for p in seed_people)
+    async def h_search(query: str) -> str:
+        return json.dumps(await toolkit.web_search_waterfall(query, num=5), ensure_ascii=False)[:2500]
+
+    async def h_gh(handle_or_name: str) -> str:
+        return json.dumps(await toolkit.fetch_github_user(handle_or_name), ensure_ascii=False)[:1500]
+
+    async def h_x(handle_or_url: str) -> str:
+        return json.dumps(await toolkit.fetch_x_profile(handle_or_url), ensure_ascii=False)[:2000]
+
+    async def h_team(path_or_url: str) -> str:
+        url = path_or_url if path_or_url.startswith("http") else f"https://{domain}/{path_or_url.lstrip('/')}"
+        res = await toolkit.fetch_site_local(url)
+        if not res.get("ok"):
+            res = await toolkit.fetch_markdown_waterfall(url)
+        return json.dumps(
+            {
+                "url": res.get("url", url),
+                "dom_people": res.get("dom_people", []),
+                "jsonld_people": res.get("jsonld_people", []),
+                "emails": res.get("emails", []),
+                "markdown": (res.get("markdown") or "")[:2800],
+            },
+            ensure_ascii=False,
+        )
+
     prompt = (
         f"Target Startup: {company_name} ({domain})\n"
-        f"Seed leadership records ({len(seed_people)} found, {has_li} with LinkedIn, {has_av} with avatar, ceo_found={has_ceo}):\n"
-        f"{json.dumps(seed_people, ensure_ascii=False)[:4500]}\n\n"
-        "Normalize into FoundersOutput. Extract personal portfolio/github/email from bios, "
-        "verify repeat-founder status, and call your tools to fill any missing LinkedIn/CEO/bio/social gaps."
+        f"Seed + Hydrated Leadership Records ({len(seed_people)} entries):\n"
+        f"{json.dumps(seed_people, ensure_ascii=False)[:5200]}\n\n"
+        "Merge duplicates (strip ', Nurse Practitioner' / ', PhD' / ', MD'), extract past_companies, education, "
+        "is_repeat_founder, clean plain-text bio/headline, avatar_url, and full social_links (including github/portfolio/email). "
+        "Call tools whenever any founder lacks past_companies, education, github, email, or current CEO confirmation."
     )
-    try:
-        res = await _founders_agent.run(
-            prompt,
-            model=fb_model,
-            deps=deps,
-            usage_limits=UsageLimits(request_limit=5, tool_calls_limit=4),
-        )
-        if res.output.founders:
-            for f in res.output.founders:
-                f.social_links = _extract_personal_extras_from_bio(f.bio, f.social_links)
-            return res.output
-        return _deterministic_founders_fallback(seed_people)
-    except Exception as exc:
-        print(f"    [llm-warn] Sub-Agent 3 ({domain}) failed -> deterministic fallback: {type(exc).__name__}: {str(exc)[:180]}")
-        return _deterministic_founders_fallback(seed_people)
+
+    out, model_info = await _run_litellm_agent(
+        system_prompt=FOUNDERS_SYSTEM_PROMPT,
+        user_prompt=prompt,
+        output_model=FoundersOutput,
+        tool_schemas=FOUNDERS_TOOLS_SCHEMA,
+        tool_handlers={
+            "search_web_people": h_search,
+            "fetch_github_user": h_gh,
+            "fetch_x_profile": h_x,
+            "fetch_team_page_markdown": h_team,
+        },
+        toolkit=toolkit,
+        tag=f"founders:{domain}",
+        settings=settings,
+    )
+
+    if out and out.founders:
+        for f in out.founders:
+            f.full_name = clean_person_name(f.full_name)
+            f.bio = clean_plain_text(f.bio)[:600]
+            f.headline = clean_plain_text(f.headline)[:220]
+            f.social_links = _extract_personal_extras_from_bio(f.bio, f.social_links)
+            if f"llm:{model_info}" not in f.sources_used:
+                f.sources_used.append(f"llm:{model_info}")
+        return out
+    if out is None:
+        raise LLMExecutionError(f"Sub-Agent 3 failed for {domain} ({model_info})")
+    return FoundersOutput(founders=[], notes=f"llm:{model_info}:no_founders_found")

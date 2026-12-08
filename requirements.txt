@@ -1,5 +1,6 @@
 pydantic>=2.7.0
-pydantic-ai-slim[google,openai]>=1.0.0
+litellm>=1.74.0
+ddgs>=9.0.0
 ats-scrapers[scrapers]>=0.3.0
 httpx>=0.27.0
 curl-cffi>=0.7.0

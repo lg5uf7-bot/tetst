@@ -1,7 +1,8 @@
-"""Free-first waterfall tools for Discovery & Sub-Agents (v3.2: Socials, Emails, OSS, LinkedIn Profiles)."""
+"""Free-first waterfall tools for Discovery & Sub-Agents (v3.3: TinySearch/TinyFetch Fixed, mdfromx, xcrap, ddgs, GitHub)."""
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import html as hl
 import json
@@ -13,10 +14,11 @@ import extruct
 import httpx
 import trafilatura
 from curl_cffi.requests import AsyncSession as CurlAsyncSession
+from ddgs import DDGS
 from rapidfuzz import fuzz
 from selectolax.lexbor import LexborHTMLParser
 
-from .config import Settings, get_settings
+from .config import RunTelemetry, Settings, get_settings
 
 YC_OSS_ALL_URL = "https://yc-oss.github.io/api/companies/all.json"
 
@@ -36,7 +38,39 @@ ROLE_WORDS_RE = re.compile(
 )
 
 EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
-BAD_EMAIL_DOMAINS = {"example.com", "sentry.io", "wixpress.com", "schema.org", "w3.org"}
+BAD_EMAIL_DOMAINS = {"example.com", "sentry.io", "wixpress.com", "schema.org", "w3.org", "users.noreply.github.com"}
+CREDENTIAL_SUFFIX_RE = re.compile(
+    r",\s*(?:nurse practitioner|np|md|m\.d\.|phd|ph\.d\.|jd|j\.d\.|cpa|mba|rn|dds|do|pe)\b.*$",
+    re.I,
+)
+
+
+def clean_person_name(name: str) -> str:
+    """Strip clinical/academic suffixes so 'Caitlin Swift, Nurse Practitioner' == 'Caitlin Swift'."""
+    n = re.sub(r"\s+", " ", (name or "")).strip()
+    n = CREDENTIAL_SUFFIX_RE.sub("", n).strip(" ,.-")
+    return n
+
+
+def clean_plain_text(raw: str) -> str:
+    """Strip HTML tags/entities and normalize ugly \\r\\n whitespace into clean readable text."""
+    if not raw:
+        return ""
+    txt = hl.unescape(raw)
+    if "<" in txt and ">" in txt:
+        txt = re.sub(r"</?(?:p|div|br|li|h[1-6]|tr|section|article)\b[^>]*>", "\n", txt, flags=re.I)
+        try:
+            tree = LexborHTMLParser(txt)
+            if tree.body:
+                txt = tree.body.text(separator=" ", strip=False)
+            else:
+                txt = re.sub(r"<[^>]+>", " ", txt)
+        except Exception:
+            txt = re.sub(r"<[^>]+>", " ", txt)
+    txt = txt.replace("\r\n", "\n").replace("\r", "\n")
+    txt = re.sub(r"[ \t]+", " ", txt)
+    txt = re.sub(r"\n{3,}", "\n\n", txt)
+    return "\n".join(line.strip() for line in txt.splitlines()).strip()
 
 
 def clean_domain(url: str | None) -> str:
@@ -53,9 +87,9 @@ def sha256_text(text: str) -> str:
     return hashlib.sha256((text or "").encode("utf-8", errors="ignore")).hexdigest()[:24]
 
 
-def classify_social_url(url: str, allow_personal: bool = False) -> tuple[str, str] | None:
-    """Normalize and filter out status tweets, share intents, and domain-suffix collisions (e.g. *box.com)."""
-    if not url:
+def classify_social_url(url: Any, allow_personal: bool = False) -> tuple[str, str] | None:
+    """Normalize and filter out status tweets, /admin/dashboard paths, share intents, and host-suffix collisions."""
+    if not url or not isinstance(url, str):
         return None
     u = url.strip().split("#")[0].split("?")[0].rstrip("/")
     low = u.lower()
@@ -69,20 +103,24 @@ def classify_social_url(url: str, allow_personal: bool = False) -> tuple[str, st
     if host.startswith("www."):
         host = host[4:]
     path = parsed.path.strip("/")
+    segs = [s for s in path.split("/") if s]
 
     if host == "linkedin.com" or host.endswith(".linkedin.com"):
-        if path.startswith("company/") or (allow_personal and path.startswith("in/")):
-            return ("linkedin", u)
+        if len(segs) >= 2 and segs[0] == "company":
+            # Strip /admin/dashboard, /about, /jobs suffixes
+            return ("linkedin", f"https://www.linkedin.com/company/{segs[1]}")
+        if allow_personal and len(segs) >= 2 and segs[0] == "in":
+            return ("linkedin", f"https://www.linkedin.com/in/{segs[1]}")
         return None
     if host in ("x.com", "twitter.com", "mobile.twitter.com"):
-        handle = path.split("/")[0].lower() if path else ""
+        handle = segs[0].lower() if segs else ""
         if handle and handle not in ("home", "explore", "search", "i", "intent", "share", "hashtag"):
             return ("x", f"https://x.com/{handle}")
         return None
     if host == "github.com":
-        seg = path.split("/")[0].lower() if path else ""
-        if seg and seg not in ("features", "pricing", "enterprise", "about", "login", "signup", "topics", "explore"):
-            return ("github", f"https://github.com/{path.split('/')[0]}")
+        seg = segs[0] if segs else ""
+        if seg and seg.lower() not in ("features", "pricing", "enterprise", "about", "login", "signup", "topics", "explore"):
+            return ("github", f"https://github.com/{seg}")
         return None
     if host in ("youtube.com", "m.youtube.com", "youtu.be"):
         if any(path.startswith(p) for p in ("@", "c/", "channel/", "user/")):
@@ -91,7 +129,7 @@ def classify_social_url(url: str, allow_personal: bool = False) -> tuple[str, st
     if host in ("discord.gg", "discord.com") and (host == "discord.gg" or path.startswith("invite/")):
         return ("discord", u)
     if host == "instagram.com":
-        seg = path.split("/")[0].lower() if path else ""
+        seg = segs[0].lower() if segs else ""
         if seg and seg not in ("p", "reel", "explore", "accounts"):
             return ("instagram", f"https://instagram.com/{seg}")
         return None
@@ -107,25 +145,26 @@ def classify_social_url(url: str, allow_personal: bool = False) -> tuple[str, st
 
 
 class FreeToolkit:
-    """Bounded, async-safe toolkit holding free API clients & per-run state."""
+    """Bounded, async-safe toolkit holding free API clients & error telemetry."""
 
-    def __init__(self, settings: Settings | None = None):
+    def __init__(self, settings: Settings | None = None, telemetry: RunTelemetry | None = None):
         self.cfg = settings or get_settings()
+        self.telemetry = telemetry or RunTelemetry()
         self.http = httpx.AsyncClient(
             timeout=20.0,
             follow_redirects=True,
-            headers={"User-Agent": "StartupJobsIntel/3.2 (+https://github.com)"},
+            headers={"User-Agent": "StartupJobsIntel/3.3 (+https://github.com)"},
         )
         self.curl = CurlAsyncSession(impersonate="chrome", timeout=20)
-        self._veezee_key: str | None = None
-        self._veezee_exhausted = False
+        self._x_cache: dict[str, dict[str, Any]] = {}
+        self._search_cache: dict[str, list[dict[str, str]]] = {}
 
     async def aclose(self) -> None:
         await self.http.aclose()
         await self.curl.close()
 
     # ------------------------------------------------------------------
-    # 1. Unlimited Free Open Sources (YC, Local Site, GitHub, Wikidata)
+    # 1. Unlimited Free Open Sources (YC, Local Site, GitHub, Wikipedia)
     # ------------------------------------------------------------------
     async def fetch_yc_oss_all(self) -> list[dict[str, Any]]:
         r = await self.http.get(YC_OSS_ALL_URL, timeout=45.0)
@@ -152,18 +191,19 @@ class FreeToolkit:
                     continue
                 social_map: dict[str, str] = {}
                 if f.get("linkedin_url"):
-                    social_map["linkedin"] = str(f["linkedin_url"]).strip()
+                    c = classify_social_url(str(f["linkedin_url"]), allow_personal=True)
+                    social_map["linkedin"] = c[1] if c else str(f["linkedin_url"]).strip()
                 if f.get("twitter_url"):
                     c = classify_social_url(str(f["twitter_url"]), allow_personal=True)
                     social_map["x"] = c[1] if c else str(f["twitter_url"]).strip()
                 founders.append(
                     {
-                        "full_name": f.get("full_name", "").strip(),
+                        "full_name": clean_person_name(f.get("full_name", "")),
                         "title": f.get("title") or "Founder",
                         "social_links": social_map,
                         "linkedin_url": social_map.get("linkedin", ""),
                         "twitter_url": social_map.get("x", ""),
-                        "bio": (f.get("founder_bio") or "").strip(),
+                        "bio": clean_plain_text(f.get("founder_bio") or ""),
                         "source": "yc_data_page",
                     }
                 )
@@ -183,11 +223,12 @@ class FreeToolkit:
                 "company_socials": comp_socials,
                 "year_founded": comp.get("year_founded"),
                 "team_size": comp.get("team_size"),
-                "long_description": (comp.get("long_description") or "").strip(),
+                "long_description": clean_plain_text(comp.get("long_description") or ""),
                 "tags": comp.get("tags") or [],
                 "batch_name": comp.get("batch_name") or "",
             }
-        except Exception:
+        except Exception as exc:
+            self.telemetry.record_tool_error("yc_data_page", str(exc))
             return {}
 
     async def fetch_site_local(self, url: str) -> dict[str, Any]:
@@ -209,7 +250,7 @@ class FreeToolkit:
         meta_desc = ""
         md_node = tree.css_first('meta[name="description"], meta[property="og:description"]')
         if md_node:
-            meta_desc = (md_node.attributes.get("content") or "").strip()[:400]
+            meta_desc = clean_plain_text(md_node.attributes.get("content") or "")[:400]
 
         extracted_md = trafilatura.extract(
             html_str, output_format="markdown", include_links=False, favor_precision=True
@@ -247,7 +288,6 @@ class FreeToolkit:
                 if plat == "github" and not github_org:
                     github_org = norm_u.rstrip("/").split("/")[-1]
 
-        # Also catch plain-text emails on page
         for em in EMAIL_RE.findall(extracted_md[:4000]):
             eml = em.lower()
             if eml.split("@")[-1] not in BAD_EMAIL_DOMAINS and not eml.endswith((".png", ".jpg", ".svg")) and eml not in emails:
@@ -302,7 +342,7 @@ class FreeToolkit:
                             smap[c[0]] = c[1]
                 out.append(
                     {
-                        "full_name": str(node.get("name")).strip(),
+                        "full_name": clean_person_name(str(node.get("name"))),
                         "title": jt or "Founder",
                         "social_links": smap,
                         "linkedin_url": smap.get("linkedin", ""),
@@ -338,7 +378,7 @@ class FreeToolkit:
             container = parent.parent or parent
             cand_name = ""
             for h in container.css("h2, h3, h4, h5, strong, a"):
-                ht = (h.text(strip=True) or "").strip()
+                ht = clean_person_name(h.text(strip=True) or "")
                 if ht.lower() in bad_headings or any(bw in ht.lower() for bw in ("strategy", "committee", "department", "leadership", "management")):
                     continue
                 if 3 <= len(ht) <= 45 and ht != txt and not ROLE_WORDS_RE.search(ht):
@@ -385,26 +425,75 @@ class FreeToolkit:
                 if expected_domain and blog and expected_domain not in blog:
                     return {}
                 rr = await self.http.get(
-                    f"https://api.github.com/orgs/{cand}/repos?sort=stars&per_page=10", headers=headers
+                    f"https://api.github.com/orgs/{cand}/repos?sort=stars&per_page=8", headers=headers
                 )
                 repos = rr.json() if rr.status_code == 200 else []
                 public_repos = [x for x in repos if isinstance(x, dict) and not x.get("fork")]
                 total_stars = sum(int(x.get("stargazers_count") or 0) for x in public_repos)
-                has_oss_license = any(bool(x.get("license")) for x in public_repos)
-                langs = list(dict.fromkeys(x.get("language") for x in public_repos if x.get("language")))
+                top_repos = [
+                    {
+                        "name": x.get("name"),
+                        "stars": int(x.get("stargazers_count") or 0),
+                        "license": (x.get("license") or {}).get("spdx_id") if isinstance(x.get("license"), dict) else None,
+                        "desc": (x.get("description") or "")[:140],
+                    }
+                    for x in public_repos[:5]
+                ]
                 login = org.get("login") or cand
                 return {
                     "github_org": login,
                     "github_url": f"https://github.com/{login}",
                     "github_stars": total_stars,
                     "public_repos_count": len(public_repos),
-                    "is_open_source": (total_stars >= 10) or (len(public_repos) >= 1 and has_oss_license),
-                    "languages": langs[:6],
+                    "top_repos": top_repos,
                     "blog": org.get("blog") or "",
                 }
-        except Exception:
-            pass
+            elif r.status_code in (403, 429):
+                self.telemetry.record_tool_error("github_org", f"{cand} HTTP {r.status_code}")
+        except Exception as exc:
+            self.telemetry.record_tool_error("github_org", f"{cand} {exc}")
         return {}
+
+    async def fetch_github_user(self, handle_or_name: str) -> dict[str, Any]:
+        """Free GitHub public user profile lookup (public email, avatar, blog/portfolio, X handle)."""
+        q = (handle_or_name or "").strip()
+        if not q:
+            return {}
+        headers = {"Accept": "application/vnd.github+json"}
+        if self.cfg.github_token:
+            headers["Authorization"] = f"Bearer {self.cfg.github_token}"
+        try:
+            login = q.rstrip("/").split("/")[-1] if "github.com/" in q.lower() else (q if " " not in q else "")
+            if not login:
+                sr = await self.http.get("https://api.github.com/search/users", params={"q": q, "per_page": 2}, headers=headers)
+                if sr.status_code == 200:
+                    items = sr.json().get("items") or []
+                    if items:
+                        login = items[0].get("login") or ""
+            if not login:
+                return {}
+            r = await self.http.get(f"https://api.github.com/users/{login}", headers=headers)
+            if r.status_code != 200:
+                if r.status_code in (403, 429):
+                    self.telemetry.record_tool_error("github_user", f"{login} HTTP {r.status_code}")
+                return {}
+            u = r.json()
+            # If user searched by name, ensure returned display name closely matches
+            if " " in q and u.get("name") and fuzz.token_sort_ratio(q.lower(), str(u["name"]).lower()) < 80:
+                return {}
+            self.telemetry.github_user_ok += 1
+            return {
+                "github_url": u.get("html_url") or f"https://github.com/{login}",
+                "avatar_url": u.get("avatar_url") or "",
+                "email": (u.get("email") or "").lower(),
+                "blog": u.get("blog") or "",
+                "bio": clean_plain_text(u.get("bio") or ""),
+                "location": u.get("location") or "",
+                "twitter_username": u.get("twitter_username") or "",
+            }
+        except Exception as exc:
+            self.telemetry.record_tool_error("github_user", str(exc))
+            return {}
 
     async def fetch_wikipedia_founders(self, company_name: str, domain: str) -> list[dict[str, Any]]:
         try:
@@ -450,7 +539,7 @@ class FreeToolkit:
                     if field == "key_people" and not re.search(r"\((?:[^)]*(?:CEO|Founder|Co-founder|President)[^)]*)\)", line, re.I):
                         continue
                     role_m = re.search(r"\(([^)]+)\)", line)
-                    name_part = re.sub(r"\([^)]*\)", "", line).strip()
+                    name_part = clean_person_name(re.sub(r"\([^)]*\)", "", line).strip())
                     if 2 <= len(name_part.split()) <= 4:
                         out.append(
                             {
@@ -465,38 +554,135 @@ class FreeToolkit:
             return []
 
     # ------------------------------------------------------------------
-    # 2. Free Markdown Fetchers & Search
+    # 2. Zero-Key X/Twitter Profile APIs (mdfromx.com -> xcrap.cc)
+    # ------------------------------------------------------------------
+    async def fetch_x_profile(self, handle_or_url: str) -> dict[str, Any]:
+        """Fetch public X profile, permanent pbs.twimg.com avatar, bio, website, and recent posts with zero keys."""
+        if not handle_or_url:
+            return {}
+        handle = handle_or_url.rstrip("/").split("/")[-1].lstrip("@").split("?")[0].strip().lower()
+        if not handle:
+            return {}
+        if handle in self._x_cache:
+            return self._x_cache[handle]
+
+        out: dict[str, Any] = {}
+        try:
+            r = await self.http.get(
+                f"https://mdfromx.com/api/v1/profiles/{handle}",
+                params={"format": "json"},
+                headers={"Accept": "application/json"},
+                timeout=12.0,
+            )
+            if r.status_code == 200:
+                data = r.json()
+                prof = data.get("profile") or {}
+                if prof.get("screen_name") or prof.get("name"):
+                    posts = [
+                        clean_plain_text(p.get("text") or "")[:220]
+                        for p in (data.get("posts") or [])[:3]
+                        if isinstance(p, dict) and p.get("text")
+                    ]
+                    raw_web = prof.get("website")
+                    web_url = (
+                        str(raw_web.get("url") or raw_web.get("expanded_url") or "")
+                        if isinstance(raw_web, dict)
+                        else str(raw_web or "")
+                    )
+                    out = {
+                        "source": "mdfromx",
+                        "handle": prof.get("screen_name") or handle,
+                        "name": prof.get("name") or "",
+                        "bio": clean_plain_text(prof.get("description") or ""),
+                        "location": prof.get("location") or "",
+                        "avatar_url": prof.get("avatar_url") or "",
+                        "website": web_url,
+                        "followers": prof.get("followers"),
+                        "recent_posts": posts,
+                    }
+            elif r.status_code not in (404,):
+                self.telemetry.record_tool_error("mdfromx", f"@{handle} HTTP {r.status_code}")
+        except Exception as exc:
+            self.telemetry.record_tool_error("mdfromx", f"@{handle} {exc}")
+
+        if not out:
+            try:
+                xr = await self.http.get(f"https://xcrap.cc/v1/user", params={"username": handle}, timeout=12.0)
+                if xr.status_code == 200:
+                    prof = xr.json()
+                    if prof.get("screen_name") or prof.get("name"):
+                        raw_web = prof.get("website")
+                        web_url = (
+                            str(raw_web.get("url") or raw_web.get("expanded_url") or "")
+                            if isinstance(raw_web, dict)
+                            else str(raw_web or "")
+                        )
+                        out = {
+                            "source": "xcrap",
+                            "handle": prof.get("screen_name") or handle,
+                            "name": prof.get("name") or "",
+                            "bio": clean_plain_text(prof.get("description") or ""),
+                            "location": prof.get("location") or "",
+                            "avatar_url": prof.get("avatar_url") or "",
+                            "website": web_url,
+                            "followers": prof.get("followers"),
+                            "recent_posts": [],
+                        }
+                elif xr.status_code not in (404,):
+                    self.telemetry.record_tool_error("xcrap", f"@{handle} HTTP {xr.status_code}")
+            except Exception as exc:
+                self.telemetry.record_tool_error("xcrap", f"@{handle} {exc}")
+
+        if out:
+            self.telemetry.mdfromx_ok += 1
+        self._x_cache[handle] = out
+        return out
+
+    # ------------------------------------------------------------------
+    # 3. Free Markdown Fetchers & Web Search (TinySearch/TinyFetch Fixed + Jina + ddgs)
     # ------------------------------------------------------------------
     async def fetch_markdown_waterfall(self, url: str) -> dict[str, Any]:
         local = await self.fetch_site_local(url)
         if local.get("ok") and len(local.get("markdown", "")) >= 300:
             return {"source": "local_html", **local}
 
+        # TinyFish Fetch (1,000 URLs/day FREE, X-API-Key header, returns results[0].text)
+        if self.cfg.tinyfish_api_key:
+            try:
+                tr = await self.http.post(
+                    "https://api.fetch.tinyfish.ai",
+                    headers={"X-API-Key": self.cfg.tinyfish_api_key, "Content-Type": "application/json"},
+                    json={"urls": [url], "format": "markdown"},
+                    timeout=25.0,
+                )
+                if tr.status_code == 200:
+                    res = (tr.json().get("results") or [{}])[0]
+                    md = res.get("text") or res.get("markdown") or ""
+                    if md:
+                        return {
+                            "ok": True,
+                            "source": "tinyfish_fetch",
+                            "url": res.get("final_url") or url,
+                            "title": res.get("title") or local.get("title", ""),
+                            "markdown": md[:8000],
+                            "social_map": local.get("social_map", {}),
+                            "emails": local.get("emails", []),
+                        }
+                else:
+                    self.telemetry.record_tool_error("tinyfish_fetch", f"HTTP {tr.status_code}: {tr.text[:100]}")
+            except Exception as exc:
+                self.telemetry.record_tool_error("tinyfish_fetch", str(exc))
+
+        # Jina Reader (20 RPM keyless, 500 RPM with free key)
         try:
             headers = {"Accept": "text/plain"}
             if self.cfg.jina_api_key:
                 headers["Authorization"] = f"Bearer {self.cfg.jina_api_key}"
             jr = await self.http.get(f"https://r.jina.ai/{url}", headers=headers, timeout=25.0)
             if jr.status_code == 200 and len(jr.text.strip()) > 150:
-                return {"ok": True, "source": "jina_reader", "url": url, "markdown": jr.text[:8000]}
-        except Exception:
-            pass
-
-        if self.cfg.tinyfish_api_key:
-            try:
-                tr = await self.http.post(
-                    "https://api.tinyfish.ai/v1/fetch",
-                    headers={"Authorization": f"Bearer {self.cfg.tinyfish_api_key}"},
-                    json={"urls": [url], "format": "markdown"},
-                    timeout=25.0,
-                )
-                if tr.status_code == 200:
-                    res = (tr.json().get("results") or [{}])[0]
-                    md = res.get("markdown") or res.get("content") or ""
-                    if md:
-                        return {"ok": True, "source": "tinyfish_fetch", "url": url, "markdown": md[:8000]}
-            except Exception:
-                pass
+                return {"ok": True, "source": "jina_reader", "url": url, "markdown": jr.text[:8000], "social_map": local.get("social_map", {}), "emails": local.get("emails", [])}
+        except Exception as exc:
+            self.telemetry.record_tool_error("jina_reader", str(exc))
 
         if self.cfg.firecrawl_api_key:
             try:
@@ -516,20 +702,36 @@ class FreeToolkit:
         return local
 
     async def web_search_waterfall(self, query: str, num: int = 5) -> list[dict[str, str]]:
+        qkey = f"{query.strip().lower()}|{num}"
+        if qkey in self._search_cache:
+            return self._search_cache[qkey]
+
+        # 1. TinySearch (12,000 req/day FREE, GET https://api.search.tinyfish.ai with X-API-Key)
         if self.cfg.tinyfish_api_key:
+            self.telemetry.tinysearch_calls += 1
             try:
-                r = await self.http.post(
-                    "https://api.tinyfish.ai/v1/search",
-                    headers={"Authorization": f"Bearer {self.cfg.tinyfish_api_key}"},
-                    json={"query": query, "num_results": num},
+                r = await self.http.get(
+                    "https://api.search.tinyfish.ai",
+                    headers={"X-API-Key": self.cfg.tinyfish_api_key},
+                    params={"query": query, "num_results": num},
+                    timeout=15.0,
                 )
                 if r.status_code == 200:
                     rows = r.json().get("results") or []
                     if rows:
-                        return [{"title": x.get("title", ""), "url": x.get("url", ""), "snippet": x.get("snippet", "")} for x in rows[:num]]
-            except Exception:
-                pass
+                        self.telemetry.tinysearch_ok += 1
+                        out = [
+                            {"title": str(x.get("title") or ""), "url": str(x.get("url") or ""), "snippet": str(x.get("snippet") or "")}
+                            for x in rows[:num]
+                        ]
+                        self._search_cache[qkey] = out
+                        return out
+                else:
+                    self.telemetry.record_tool_error("tinysearch", f"HTTP {r.status_code}: {r.text[:120]}")
+            except Exception as exc:
+                self.telemetry.record_tool_error("tinysearch", str(exc))
 
+        # 2. Tavily / Serper (optional)
         if self.cfg.tavily_api_key:
             try:
                 r = await self.http.post(
@@ -539,7 +741,9 @@ class FreeToolkit:
                 if r.status_code == 200:
                     rows = r.json().get("results") or []
                     if rows:
-                        return [{"title": x.get("title", ""), "url": x.get("url", ""), "snippet": x.get("content", "")[:300]} for x in rows[:num]]
+                        out = [{"title": x.get("title", ""), "url": x.get("url", ""), "snippet": x.get("content", "")[:300]} for x in rows[:num]]
+                        self._search_cache[qkey] = out
+                        return out
             except Exception:
                 pass
 
@@ -553,179 +757,93 @@ class FreeToolkit:
                 if r.status_code == 200:
                     rows = r.json().get("organic") or []
                     if rows:
-                        return [{"title": x.get("title", ""), "url": x.get("link", ""), "snippet": x.get("snippet", "")} for x in rows[:num]]
+                        out = [{"title": x.get("title", ""), "url": x.get("link", ""), "snippet": x.get("snippet", "")} for x in rows[:num]]
+                        self._search_cache[qkey] = out
+                        return out
             except Exception:
                 pass
 
+        # 3. Free zero-key ddgs metasearch fallback
+        try:
+            def _run_ddg() -> list[dict[str, str]]:
+                rows = DDGS(timeout=10).text(query, max_results=num)
+                return [{"title": str(x.get("title") or ""), "url": str(x.get("href") or ""), "snippet": str(x.get("body") or "")} for x in (rows or [])]
+
+            out = await asyncio.to_thread(_run_ddg)
+            if out:
+                self._search_cache[qkey] = out
+                return out
+        except Exception as exc:
+            if "no results found" not in str(exc).lower():
+                self.telemetry.record_tool_error("ddgs", str(exc))
+
         return []
 
     # ------------------------------------------------------------------
-    # 3. Context.dev + Veezee + Monid (Company & LinkedIn Profile Enrichment)
+    # 4. Zero-Cost Founder Hydration (mdfromx/xcrap + GitHub + TinySearch LinkedIn snippets)
     # ------------------------------------------------------------------
-    async def context_company_search(self, domain: str) -> dict[str, Any]:
-        if not self.cfg.context_dev_api_key or not domain:
-            return {}
-        try:
-            r = await self.http.post(
-                "https://api.context.dev/v1/company/search",
-                headers={"Authorization": f"Bearer {self.cfg.context_dev_api_key}"},
-                json={"domain": domain},
-            )
-            return r.json() if r.status_code == 200 else {}
-        except Exception:
-            return {}
-
-    async def context_people_search(self, domain: str) -> list[dict[str, Any]]:
-        if not self.cfg.context_dev_api_key or not domain:
-            return []
-        try:
-            r = await self.http.post(
-                "https://api.context.dev/v1/people/search",
-                headers={"Authorization": f"Bearer {self.cfg.context_dev_api_key}"},
-                json={"company_domains": [domain], "limit": 10},
-            )
-            if r.status_code == 200:
-                data = r.json()
-                return data.get("people") or data.get("results") or []
-        except Exception:
-            pass
-        return []
-
-    async def context_people_enrich(self, linkedin_url: str = "", full_name: str = "", domain: str = "") -> dict[str, Any]:
-        """Enrich a single founder/CEO via Context.dev /v1/people/enrich (avatar_url, bio, location, role)."""
-        if not self.cfg.context_dev_api_key:
-            return {}
-        payload: dict[str, Any] = {}
-        if linkedin_url:
-            payload["social_urls"] = [linkedin_url]
-        elif full_name:
-            payload["name"] = full_name
-            if domain:
-                payload["company_domain"] = domain
-        else:
-            return {}
-        try:
-            r = await self.http.post(
-                "https://api.context.dev/v1/people/enrich",
-                headers={"Authorization": f"Bearer {self.cfg.context_dev_api_key}"},
-                json=payload,
-            )
-            return r.json() if r.status_code == 200 else {}
-        except Exception:
-            return {}
-
-    async def _ensure_veezee_key(self) -> str | None:
-        if self._veezee_exhausted:
-            return None
-        if self._veezee_key:
-            return self._veezee_key
-        try:
-            r = await self.http.post("https://api.veezee.io/v1/keys/mint")
-            if r.status_code == 200:
-                data = r.json()
-                self._veezee_key = data.get("api_key") or data.get("key")
-                return self._veezee_key
-        except Exception:
-            pass
-        return None
-
-    async def veezee_search_leadership(self, company_name: str) -> list[dict[str, Any]]:
-        key = await self._ensure_veezee_key()
-        if not key or not company_name:
-            return []
-        try:
-            r = await self.http.get(
-                "https://api.veezee.io/v1/linkedin/search",
-                headers={"Authorization": f"Bearer {key}"},
-                params={"current_company": company_name, "title": "Founder OR CEO", "limit": 10},
-            )
-            if r.status_code in (402, 429):
-                self._veezee_exhausted = True
-                return []
-            if r.status_code == 200:
-                data = r.json()
-                return data.get("results") or data.get("people") or []
-        except Exception:
-            pass
-        return []
-
-    async def veezee_get_profile(self, linkedin_url: str) -> dict[str, Any]:
-        """Fetch full LinkedIn profile (avatar, headline, location, experience, education) — 4 credits."""
-        key = await self._ensure_veezee_key()
-        if not key or not linkedin_url:
-            return {}
-        try:
-            r = await self.http.get(
-                "https://api.veezee.io/v1/linkedin/profiles",
-                headers={"Authorization": f"Bearer {key}"},
-                params={"identifier": linkedin_url, "sections": "about,experience,education"},
-            )
-            if r.status_code in (402, 429):
-                self._veezee_exhausted = True
-                return {}
-            if r.status_code == 200:
-                return r.json()
-        except Exception:
-            pass
-        return {}
-
-    async def enrich_founder_linkedin_profiles(self, seed_people: list[dict[str, Any]], domain: str) -> list[str]:
-        """Automatically hydrate avatar_url, headline, location, past_companies, education for known LinkedIn URLs."""
-        used_sources: list[str] = []
-        # Enrich up to 3 top founders per startup to conserve daily/monthly credits
-        for p in seed_people[:3]:
-            li = p.get("linkedin_url") or (p.get("social_links") or {}).get("linkedin", "")
-            if not li:
-                continue
-            # Prefer Context.dev if key is configured, else Veezee free daily credits
-            if self.cfg.context_dev_api_key:
-                ce = await self.context_people_enrich(linkedin_url=li, full_name=p.get("full_name", ""), domain=domain)
-                person = ce.get("person") or ce.get("data") or ce
-                if isinstance(person, dict) and person.get("match_score", 100) >= 60:
-                    if not p.get("avatar_url") and person.get("avatar_url"):
-                        p["avatar_url"] = person["avatar_url"]
-                    if not p.get("headline") and (person.get("headline") or person.get("current_role")):
-                        p["headline"] = str(person.get("headline") or person.get("current_role") or "")
-                    if not p.get("location") and person.get("location"):
-                        p["location"] = str(person["location"])
-                    if not p.get("bio") and person.get("bio"):
-                        p["bio"] = str(person["bio"])
-                    if "context_dev_enrich" not in used_sources:
-                        used_sources.append("context_dev_enrich")
-                    continue
-
-            vz = await self.veezee_get_profile(li)
-            prof = vz.get("profile") or vz.get("data") or vz
-            if isinstance(prof, dict) and (prof.get("full_name") or prof.get("name") or prof.get("headline")):
-                if not p.get("avatar_url"):
-                    p["avatar_url"] = prof.get("avatar_url") or prof.get("profile_pic_url") or prof.get("photo_url") or ""
-                if not p.get("headline") and prof.get("headline"):
-                    p["headline"] = str(prof["headline"])
-                if not p.get("location") and prof.get("location"):
-                    p["location"] = str(prof["location"])
-                if not p.get("bio") and prof.get("about"):
-                    p["bio"] = str(prof["about"])[:600]
-                exp = prof.get("experience") or []
-                if isinstance(exp, list) and exp:
-                    p["past_companies"] = list(
-                        dict.fromkeys(str(e.get("company") or e.get("company_name") or "").strip() for e in exp if isinstance(e, dict) and (e.get("company") or e.get("company_name")))
-                    )[:6]
-                edu = prof.get("education") or []
-                if isinstance(edu, list) and edu:
-                    p["education"] = list(
-                        dict.fromkeys(str(e.get("school") or e.get("school_name") or "").strip() for e in edu if isinstance(e, dict) and (e.get("school") or e.get("school_name")))
-                    )[:4]
-                for w in prof.get("websites") or []:
-                    if isinstance(w, str):
-                        c = classify_social_url(w, allow_personal=True)
-                        smap = p.setdefault("social_links", {})
+    async def enrich_founders_free(
+        self, seed_people: list[dict[str, Any]], domain: str, company_name: str
+    ) -> list[str]:
+        """Hydrate founder avatar_url, headline, location, website/portfolio, email, and LinkedIn snippets for $0."""
+        used: list[str] = []
+        for p in seed_people[:4]:
+            smap = p.setdefault("social_links", {})
+            x_url = p.get("twitter_url") or smap.get("x", "")
+            if x_url:
+                xp = await self.fetch_x_profile(x_url)
+                if xp:
+                    if not p.get("avatar_url") and xp.get("avatar_url"):
+                        p["avatar_url"] = xp["avatar_url"]
+                    if not p.get("location") and xp.get("location"):
+                        p["location"] = xp["location"]
+                    if not p.get("headline") and xp.get("bio"):
+                        p["headline"] = xp["bio"][:220]
+                    if xp.get("website"):
+                        c = classify_social_url(xp["website"], allow_personal=True)
                         if c:
                             smap.setdefault(c[0], c[1])
-                        elif w.startswith("http"):
-                            smap.setdefault("portfolio", w)
-                if "veezee_profile" not in used_sources:
-                    used_sources.append("veezee_profile")
-        return used_sources
+                        elif str(xp["website"]).startswith("http"):
+                            smap.setdefault("portfolio", xp["website"])
+                    if xp.get("recent_posts"):
+                        p["x_recent_posts"] = xp["recent_posts"]
+                    if xp.get("source") and xp["source"] not in used:
+                        used.append(xp["source"])
+
+            gh_url = smap.get("github", "")
+            if gh_url:
+                gh = await self.fetch_github_user(gh_url)
+                if gh:
+                    if not p.get("avatar_url") and gh.get("avatar_url"):
+                        p["avatar_url"] = gh["avatar_url"]
+                    if gh.get("email"):
+                        smap.setdefault("email", gh["email"])
+                    if gh.get("blog"):
+                        c = classify_social_url(gh["blog"], allow_personal=True)
+                        if c:
+                            smap.setdefault(c[0], c[1])
+                        elif str(gh["blog"]).startswith("http"):
+                            smap.setdefault("portfolio", gh["blog"])
+                    if "github_user" not in used:
+                        used.append("github_user")
+
+            # TinySearch LinkedIn + personal links snippet (uses 12,000/day free TinySearch)
+            li_url = p.get("linkedin_url") or smap.get("linkedin", "")
+            li_slug = li_url.rstrip("/").split("/")[-1] if "/in/" in li_url else ""
+            if li_slug or p.get("full_name"):
+                q = f'site:linkedin.com/in/{li_slug}' if li_slug else f'site:linkedin.com/in/ "{p.get("full_name")}" "{company_name}"'
+                hits = await self.web_search_waterfall(q, num=3)
+                if hits:
+                    p["linkedin_search_snippets"] = [f"{h['title']} — {h['snippet']}" for h in hits[:2]]
+                    if not li_url and "/in/" in (hits[0].get("url") or ""):
+                        c = classify_social_url(hits[0]["url"], allow_personal=True)
+                        if c:
+                            smap.setdefault("linkedin", c[1])
+                            p["linkedin_url"] = c[1]
+                    if "tinysearch_linkedin" not in used:
+                        used.append("tinysearch_linkedin")
+
+        return used
 
     async def monid_linkedin_search(self, company_name: str, title: str = "Founder CEO") -> list[dict[str, Any]]:
         if not self.cfg.monid_api_key or not company_name:

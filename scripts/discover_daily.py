@@ -1,4 +1,4 @@
-"""System 1: Daily Discovery & Specialist Sub-Agent Enrichment Pipeline (v3.2).
+"""System 1: Daily Discovery & LiteLLM Specialist Sub-Agent Enrichment Pipeline (v3.3).
 
 Usage:
   python scripts/discover_daily.py --limit 20 --hiring-only --mode both
@@ -20,18 +20,18 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from src.agents import (
+    LLMExecutionError,
     run_ats_careers_agent,
     run_founders_ceo_agent,
     run_startup_classifier_agent,
 )
 from src.ats_engine import detect_ats_deterministic, normalize_ats_jobs
-from src.config import build_fallback_model, get_settings
-from src.free_tools import FreeToolkit, clean_domain, sha256_text
+from src.config import RunTelemetry, build_litellm_router, get_settings
+from src.free_tools import FreeToolkit, clean_domain, clean_plain_text, sha256_text
 from src.supabase_client import SupabaseREST, export_csvs
 
 
 def _batch_sort_key(row: dict[str, Any]) -> tuple[int, int]:
-    """Extract (isHiring, batch_year) so active hiring newest startups run first."""
     is_hiring = 1 if row.get("isHiring") else 0
     batch = str(row.get("batch") or "")
     m = re.search(r"(\d{4})", batch)
@@ -47,6 +47,7 @@ async def process_single_startup(
     sem: asyncio.Semaphore,
     toolkit: FreeToolkit,
     yc_row: dict[str, Any],
+    allow_no_llm: bool = False,
 ) -> dict[str, Any]:
     async with sem:
         name = (yc_row.get("name") or "").strip()
@@ -80,8 +81,8 @@ async def process_single_startup(
             "name": name,
             "yc_slug": yc_slug,
             "yc_batch": yc_dp.get("batch_name") or yc_row.get("batch") or "",
-            "one_liner": (yc_row.get("one_liner") or "").strip(),
-            "description": yc_dp.get("long_description") or yc_row.get("long_description") or "",
+            "one_liner": clean_plain_text(yc_row.get("one_liner") or ""),
+            "description": clean_plain_text(yc_dp.get("long_description") or yc_row.get("long_description") or ""),
             "tags": yc_dp.get("tags") or yc_row.get("tags") or [],
             "company_socials": yc_dp.get("company_socials") or {},
             "hq_location": yc_row.get("all_locations") or "",
@@ -109,13 +110,17 @@ async def process_single_startup(
             homepage_html=home_data.get("raw_html_head", ""),
         )
 
-        cls_task = run_startup_classifier_agent(toolkit, seed, home_data, gh_data)
-        fnd_task = run_founders_ceo_agent(toolkit, domain, name, seed_people)
-        if ats_res.get("status") != "verified":
-            ats_task = run_ats_careers_agent(toolkit, domain, name, ats_res)
-            (classified, cls_sources), founders_out, ats_res = await asyncio.gather(cls_task, fnd_task, ats_task)
-        else:
-            (classified, cls_sources), founders_out = await asyncio.gather(cls_task, fnd_task)
+        try:
+            cls_task = run_startup_classifier_agent(toolkit, seed, home_data, gh_data, allow_no_llm=allow_no_llm)
+            fnd_task = run_founders_ceo_agent(toolkit, domain, name, seed_people, allow_no_llm=allow_no_llm)
+            if ats_res.get("status") != "verified" and ats_res.get("has_careers_signal") and not allow_no_llm:
+                ats_task = run_ats_careers_agent(toolkit, domain, name, ats_res)
+                (classified, cls_sources), founders_out, ats_res = await asyncio.gather(cls_task, fnd_task, ats_task)
+            else:
+                (classified, cls_sources), founders_out = await asyncio.gather(cls_task, fnd_task)
+        except LLMExecutionError as exc:
+            print(f"  [!] SKIPPED {domain} (LLM failed, NO fallback garbage saved): {exc}")
+            return {"failed_domain": domain, "error": str(exc)}
 
         raw_jobs = ats_res.get("jobs") or []
         norm_jobs: list[dict[str, Any]] = []
@@ -145,8 +150,8 @@ async def process_single_startup(
         startup_sources.extend(cls_sources)
         startup_sources = list(dict.fromkeys(startup_sources))
 
-        full_description = (seed["description"] or classified.description_enriched or seed["one_liner"]).strip()
-        is_oss = bool(gh_data.get("is_open_source") or classified.is_open_source)
+        full_description = clean_plain_text(seed["description"] or classified.description_enriched or seed["one_liner"])
+        is_oss = bool(classified.is_open_source)
         gh_url = gh_data.get("github_url") or (classified.social_links or {}).get("github", "")
 
         startup_row = {
@@ -177,7 +182,6 @@ async def process_single_startup(
             "github_stars": gh_data.get("github_stars", 0),
             "social_links": classified.social_links,
             "contact_emails": classified.contact_emails,
-            "tech_stack_inferred": classified.tech_stack_inferred or gh_data.get("languages", []),
             "ats_provider": ats_res.get("ats_provider"),
             "ats_board_slug": ats_res.get("ats_board_slug"),
             "ats_confidence": ats_res.get("confidence_score", 0),
@@ -261,17 +265,26 @@ async def process_single_startup(
 
 
 async def run_discovery(
-    limit: int, slugs: list[str] | None, mode: str, out_dir: Path, sort_by: str, hiring_only: bool
+    limit: int,
+    slugs: list[str] | None,
+    mode: str,
+    out_dir: Path,
+    sort_by: str,
+    hiring_only: bool,
+    allow_no_llm: bool = False,
 ) -> None:
     t0 = time.time()
     cfg = get_settings()
-    fb_model, chain_labels = build_fallback_model(cfg)
-    if fb_model is not None:
-        print(f"[llm] Live FallbackModel chain ({len(chain_labels)} models): {' -> '.join(chain_labels)}")
+    telemetry = RunTelemetry()
+    router, chain_labels = build_litellm_router(cfg)
+    if router is not None:
+        print(f"[llm] Direct LiteLLM Router ({len(chain_labels)} models): {' -> '.join(chain_labels)}")
+    elif allow_no_llm:
+        print("[llm] --allow-no-llm active -> running deterministic offline smoke test only.")
     else:
-        print("[llm] No GEMINI_API_KEY or OPENROUTER_API_KEY configured -> running deterministic mode only.")
+        raise RuntimeError("GEMINI_API_KEY or OPENROUTER_API_KEY is required (no silent regex fallback).")
 
-    toolkit = FreeToolkit(cfg)
+    toolkit = FreeToolkit(cfg, telemetry=telemetry)
     db: SupabaseREST | None = None
     db_run_id: str | None = None
 
@@ -312,20 +325,35 @@ async def run_discovery(
                 pool.sort(key=lambda r: _batch_sort_key(r)[1], reverse=True)
             selected = pool[:limit]
 
-        print(f"[2/3] Running 3 Specialist Sub-Agents + ats-scrapers on {len(selected)} startups (sort={sort_by}, hiring_only={hiring_only})...")
-        sem = asyncio.Semaphore(4)
-        results = await asyncio.gather(*(process_single_startup(sem, toolkit, r) for r in selected))
+        print(f"[2/3] Running LiteLLM Sub-Agents + ats-scrapers on {len(selected)} startups (sort={sort_by}, hiring_only={hiring_only})...")
+        sem = asyncio.Semaphore(2)
+        results = await asyncio.gather(*(process_single_startup(sem, toolkit, r, allow_no_llm=allow_no_llm) for r in selected))
 
-        startups = [x["startup"] for x in results]
-        founders = [f for x in results for f in x["founders"]]
-        jobs = [j for x in results for j in x["jobs"]]
-        reviews = [rv for x in results for rv in x["reviews"]]
-        snapshots = [x["snapshot"] for x in results]
+        ok_results = [x for x in results if "startup" in x]
+        failed_domains = [x["failed_domain"] for x in results if "failed_domain" in x]
+        startups = [x["startup"] for x in ok_results]
+        founders = [f for x in ok_results for f in x["founders"]]
+        jobs = [j for x in ok_results for j in x["jobs"]]
+        reviews = [rv for x in ok_results for rv in x["reviews"]]
+        snapshots = [x["snapshot"] for x in ok_results]
+
+        summary = telemetry.summary()
+        if failed_domains:
+            summary = f"skipped_failed={failed_domains[:10]} | {summary}"[:900]
+        run_status = "success"
+        if router is not None:
+            if len(selected) > 0 and len(ok_results) == 0:
+                run_status = "failed"
+            elif failed_domains or telemetry.llm_failed > 0 or telemetry.tool_errors:
+                run_status = "partial_failure"
+        elif telemetry.tool_errors:
+            run_status = "partial_failure"
 
         print(
-            f"[3/3] Done in {time.time() - t0:.1f}s -> "
-            f"{len(startups)} startups | {len(founders)} founders | {len(jobs)} jobs | {len(reviews)} review_queue"
+            f"[3/3] Done in {time.time() - t0:.1f}s -> status={run_status} | "
+            f"{len(startups)}/{len(selected)} startups | {len(founders)} founders | {len(jobs)} jobs | {len(reviews)} review_queue"
         )
+        print(f"[telemetry] {summary}")
 
         if mode in ("csv", "both"):
             paths = export_csvs(out_dir, startups, founders, jobs, reviews, snapshots)
@@ -341,15 +369,19 @@ async def run_discovery(
             db.finish_run(
                 db_run_id,
                 t0,
-                "success",
+                run_status,
                 startups_synced=len(startups),
                 founders_synced=len(founders),
                 boards_polled=sum(1 for s in startups if s.get("ats_provider")),
                 jobs_opened=len(jobs),
+                notes=summary,
             )
+
+        if run_status == "failed":
+            raise RuntimeError(f"All LLM calls failed ({summary})")
     except Exception as exc:
         if db is not None:
-            db.finish_run(db_run_id, t0, "failed", notes=str(exc)[:500])
+            db.finish_run(db_run_id, t0, "failed", notes=f"{type(exc).__name__}: {str(exc)[:300]} | {telemetry.summary()}"[:900])
         raise
     finally:
         await toolkit.aclose()
@@ -364,11 +396,12 @@ def main() -> None:
     parser.add_argument("--mode", choices=["csv", "supabase", "both"], default="csv")
     parser.add_argument("--sort", choices=["hiring_newest", "newest", "oldest"], default="hiring_newest")
     parser.add_argument("--hiring-only", action="store_true", help="Filter to yc-oss isHiring=True startups only")
+    parser.add_argument("--allow-no-llm", action="store_true", help="Allow offline test run without LLM keys")
     parser.add_argument("--out-dir", type=str, default="exports")
     args = parser.parse_args()
 
     slug_list = [s.strip() for s in args.slugs.split(",") if s.strip()] if args.slugs else None
-    asyncio.run(run_discovery(args.limit, slug_list, args.mode, Path(args.out_dir), args.sort, args.hiring_only))
+    asyncio.run(run_discovery(args.limit, slug_list, args.mode, Path(args.out_dir), args.sort, args.hiring_only, args.allow_no_llm))
 
 
 if __name__ == "__main__":

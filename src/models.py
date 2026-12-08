@@ -1,4 +1,4 @@
-"""Strict Pydantic v2 schemas for Sub-Agents 1, 2, 3 (v3.2 SEO/AEO + Unified Socials)."""
+"""Strict Pydantic v2 schemas for Sub-Agents 1, 2, 3 (v3.3 SEO/AEO + Unified Socials)."""
 
 from __future__ import annotations
 
@@ -47,7 +47,7 @@ class StartupClassification(BaseModel):
     use_cases: list[str] = Field(
         default_factory=list,
         max_length=5,
-        description="Concrete user problems/workflows solved (helps SEO/AEO matching)",
+        description="3-5 concrete user problems/workflows solved (for SEO/AEO matching)",
     )
     ai_tier: AITierType
     business_model: str = Field(
@@ -58,7 +58,7 @@ class StartupClassification(BaseModel):
     target_customer: str = Field(default="Businesses")
     description_enriched: str = Field(
         default="",
-        description="Clear 2-4 sentence factual product overview (used if YC long_description is empty)",
+        description="Clear 2-4 sentence factual product overview in clean plain text",
     )
     what_sets_it_apart: str = Field(
         default="",
@@ -68,16 +68,21 @@ class StartupClassification(BaseModel):
     country: str = Field(default="", description="ISO 2-letter code e.g. US, GB, DE")
     funding_stage: str = Field(
         default="",
-        description="e.g. Pre-Seed, Seed, Series A, Series B+, Bootstrapped, Acquired",
+        description="Exact stage e.g. Pre-Seed, Seed, Series A, Series B+, Bootstrapped, Acquired",
     )
-    total_raised_usd: int | None = None
-    is_open_source: bool = False
+    total_raised_usd: int | None = Field(
+        default=None,
+        description="Total known funding raised in USD as integer (e.g. 2500000), or null if unknown",
+    )
+    is_open_source: bool = Field(
+        default=False,
+        description="TRUE ONLY if the startup's core product is open-source (NOT merely having SDKs/cookbooks on GitHub)",
+    )
     social_links: dict[str, str] = Field(
         default_factory=dict,
-        description="Clean map of platform->url e.g. {linkedin, x, github, youtube, discord, instagram, crunchbase}",
+        description="Clean map of official company URLs e.g. {linkedin, x, github, youtube, discord, instagram, crunchbase}",
     )
     contact_emails: list[str] = Field(default_factory=list, max_length=5)
-    tech_stack_inferred: list[str] = Field(default_factory=list, max_length=12)
 
 
 class ATSCareersDecision(BaseModel):

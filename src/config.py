@@ -1,33 +1,38 @@
-"""Configuration + Dynamic Daily-Updated Model Discovery & Pydantic AI FallbackModel."""
+"""Configuration + Direct LiteLLM Router with Dynamic Daily Free Model Discovery & Cooldowns."""
 
 from __future__ import annotations
 
 import os
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 import httpx
+import litellm
 from dotenv import load_dotenv
+from litellm import Router
 
 load_dotenv()
 
-_CACHED_MODEL_BUNDLE: tuple[Any, list[str]] | None = None
+# Ensure unsupported params (e.g. strict response_format on certain free models) never crash calls
+litellm.drop_params = True
+litellm.suppress_debug_info = True
+
+_CACHED_ROUTER: tuple[Router | None, list[str]] | None = None
 
 
 @dataclass(frozen=True)
 class Settings:
     gemini_api_key: str = os.getenv("GEMINI_API_KEY", "").strip()
-    gemini_model: str = os.getenv("GEMINI_MODEL", "").strip()  # Optional override
+    gemini_model: str = os.getenv("GEMINI_MODEL", "").strip()
     openrouter_api_key: str = os.getenv("OPENROUTER_API_KEY", "").strip()
-    openrouter_model: str = os.getenv("OPENROUTER_MODEL", "").strip()  # Optional override
+    openrouter_model: str = os.getenv("OPENROUTER_MODEL", "").strip()
 
     supabase_url: str = os.getenv("SUPABASE_URL", "").strip()
     supabase_service_role_key: str = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "").strip()
 
     tinyfish_api_key: str = os.getenv("TINYFISH_API_KEY", "").strip()
     monid_api_key: str = os.getenv("MONID_API_KEY", "").strip()
-    context_dev_api_key: str = os.getenv("CONTEXT_DEV_API_KEY", "").strip()
     tavily_api_key: str = os.getenv("TAVILY_API_KEY", "").strip()
     firecrawl_api_key: str = os.getenv("FIRECRAWL_API_KEY", "").strip()
     jina_api_key: str = os.getenv("JINA_API_KEY", "").strip()
@@ -35,13 +40,52 @@ class Settings:
     github_token: str = os.getenv("GITHUB_TOKEN", "").strip()
 
 
+@dataclass
+class RunTelemetry:
+    """Tracks every error visibly so nothing is hidden from GitHub Actions or Supabase."""
+
+    llm_ok: int = 0
+    llm_failed: int = 0
+    llm_errors: list[str] = field(default_factory=list)
+    tool_errors: list[str] = field(default_factory=list)
+    tinysearch_calls: int = 0
+    tinysearch_ok: int = 0
+    mdfromx_ok: int = 0
+    github_user_ok: int = 0
+
+    def record_llm_error(self, msg: str) -> None:
+        self.llm_failed += 1
+        clean = re.sub(r"\s+", " ", msg).strip()[:220]
+        if clean and clean not in self.llm_errors and len(self.llm_errors) < 12:
+            self.llm_errors.append(clean)
+
+    def record_tool_error(self, tool: str, msg: str) -> None:
+        clean = f"{tool}: {re.sub(r'\\s+', ' ', msg).strip()[:160]}"
+        if clean not in self.tool_errors and len(self.tool_errors) < 12:
+            self.tool_errors.append(clean)
+
+    def summary(self) -> str:
+        parts = [
+            f"llm_ok={self.llm_ok}",
+            f"llm_failed={self.llm_failed}",
+            f"tinysearch={self.tinysearch_ok}/{self.tinysearch_calls}",
+            f"mdfromx_ok={self.mdfromx_ok}",
+            f"gh_user_ok={self.github_user_ok}",
+        ]
+        if self.llm_errors:
+            parts.append(f"llm_errors={self.llm_errors[:3]}")
+        if self.tool_errors:
+            parts.append(f"tool_errors={self.tool_errors[:3]}")
+        return " | ".join(parts)[:900]
+
+
 def get_settings() -> Settings:
     return Settings()
 
 
 def discover_live_gemini_models(api_key: str) -> list[str]:
-    """Query Google AI Studio live catalog so we never get stuck on deprecated model strings."""
-    fallback_order = ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-2.5-flash-lite"]
+    """Query Google AI Studio live catalog for active text/tool models."""
+    fallback_order = ["gemini-flash-latest", "gemini-flash-lite-latest", "gemini-3.5-flash-lite"]
     if not api_key:
         return []
     try:
@@ -51,46 +95,33 @@ def discover_live_gemini_models(api_key: str) -> list[str]:
             timeout=10.0,
         )
         if r.status_code != 200:
-            return fallback_order[:2]
+            return fallback_order
         live_names: set[str] = set()
         for m in r.json().get("models") or []:
             methods = m.get("supportedGenerationMethods") or []
             if "generateContent" not in methods:
                 continue
             mid = str(m.get("name") or "").replace("models/", "")
-            # Skip deprecated 2.0/1.5/2.5-pro/2.5-flash and TTS/image models
-            if any(x in mid for x in ("tts", "image", "embedding", "aqa", "1.5", "2.0", "live", "veo", "imagen")):
+            if any(x in mid for x in ("tts", "image", "embedding", "aqa", "1.5", "2.0", "live", "veo", "imagen", "robotics", "computer-use")):
                 continue
             if mid in ("gemini-2.5-flash", "gemini-2.5-pro", "gemini-3.5-flash"):
                 continue
             live_names.add(mid)
 
-        # Rank high-quota free-tier text/tool models first (flash-lite -> flash)
-        def score(mid: str) -> tuple[int, str]:
-            if "flash-lite" in mid and "preview" not in mid:
-                return (0, mid)
-            if "flash" in mid and "preview" not in mid and "pro" not in mid:
-                return (1, mid)
-            if "flash" in mid:
-                return (2, mid)
-            return (3, mid)
-
-        ranked = sorted(live_names, key=score)
-        # Ensure newest versions come first inside each bucket (e.g. 3.8 > 3.6 > 3.5)
         def ver_key(mid: str) -> tuple[int, float]:
-            bucket, _ = score(mid)
-            m = re.search(r"gemini-(\d+\.\d+)", mid)
-            ver = float(m.group(1)) if m else 0.0
+            bucket = 0 if ("flash-lite" in mid and "preview" not in mid) else (1 if ("flash" in mid and "pro" not in mid) else 2)
+            mm = re.search(r"gemini-(\d+\.\d+)", mid)
+            ver = float(mm.group(1)) if mm else 0.0
             return (bucket, -ver)
 
         ranked = sorted(live_names, key=ver_key)
-        return ranked[:3] if ranked else fallback_order[:2]
+        return ranked[:3] if ranked else fallback_order
     except Exception:
-        return fallback_order[:2]
+        return fallback_order
 
 
 def discover_live_openrouter_free_models() -> list[str]:
-    """Query OpenRouter's live daily-updated catalog for $0 models supporting tool calling."""
+    """Query OpenRouter live catalog for $0 models supporting tool calling."""
     try:
         r = httpx.get(
             "https://openrouter.ai/api/v1/models",
@@ -111,7 +142,6 @@ def discover_live_openrouter_free_models() -> list[str]:
             ctx = int(m.get("context_length") or 0)
             if ctx < 32000:
                 continue
-            # Prefer strong models with structured_outputs + large size/context
             rank = 0
             if "structured_outputs" in params:
                 rank -= 50
@@ -123,7 +153,6 @@ def discover_live_openrouter_free_models() -> list[str]:
 
         candidates.sort(key=lambda x: (x[0], x[1]))
         picked = [mid for _, mid in candidates[:4]]
-        # Always include OpenRouter's official live free router as final safety net
         if "openrouter/free" not in picked:
             picked.append("openrouter/free")
         return picked
@@ -131,51 +160,67 @@ def discover_live_openrouter_free_models() -> list[str]:
         return ["openrouter/free"]
 
 
-def build_fallback_model(settings: Settings | None = None, force_refresh: bool = False) -> tuple[Any | None, list[str]]:
-    """Build a Pydantic AI FallbackModel chaining live Google AI Studio + OpenRouter free models."""
-    global _CACHED_MODEL_BUNDLE
-    if _CACHED_MODEL_BUNDLE is not None and not force_refresh:
-        return _CACHED_MODEL_BUNDLE
+def build_litellm_router(settings: Settings | None = None, force_refresh: bool = False) -> tuple[Router | None, list[str]]:
+    """Build direct LiteLLM Router with RPM limits, 429 cooldowns, and cross-provider fallbacks."""
+    global _CACHED_ROUTER
+    if _CACHED_ROUTER is not None and not force_refresh:
+        return _CACHED_ROUTER
 
     cfg = settings or get_settings()
-    models: list[Any] = []
+    model_list: list[dict[str, Any]] = []
     labels: list[str] = []
 
     if cfg.gemini_api_key:
-        from pydantic_ai.models.google import GoogleModel
-        from pydantic_ai.providers.google import GoogleProvider
-
-        g_prov = GoogleProvider(api_key=cfg.gemini_api_key)
         g_ids = [cfg.gemini_model] if cfg.gemini_model else discover_live_gemini_models(cfg.gemini_api_key)
-        for gid in g_ids:
-            models.append(GoogleModel(gid, provider=g_prov))
-            labels.append(f"google:{gid}")
+        for idx, gid in enumerate(g_ids):
+            model_list.append(
+                {
+                    "model_name": "free-primary" if idx == 0 else "free-secondary",
+                    "litellm_params": {
+                        "model": f"gemini/{gid}",
+                        "api_key": cfg.gemini_api_key,
+                        "rpm": 10 if "lite" in gid else 4,
+                    },
+                }
+            )
+            labels.append(f"gemini/{gid}")
 
     if cfg.openrouter_api_key:
-        from pydantic_ai.models.openrouter import OpenRouterModel
-        from pydantic_ai.providers.openrouter import OpenRouterProvider
-
-        or_prov = OpenRouterProvider(api_key=cfg.openrouter_api_key, app_title="StartupJobsIntelV3")
         or_ids = [cfg.openrouter_model] if cfg.openrouter_model else discover_live_openrouter_free_models()
-        for oid in or_ids:
-            models.append(OpenRouterModel(oid, provider=or_prov))
-            labels.append(f"openrouter:{oid}")
+        for idx, oid in enumerate(or_ids):
+            group = "free-primary" if not cfg.gemini_api_key and idx == 0 else ("free-openrouter" if oid != "openrouter/free" else "free-auto-net")
+            model_list.append(
+                {
+                    "model_name": group,
+                    "litellm_params": {
+                        "model": f"openrouter/{oid}",
+                        "api_key": cfg.openrouter_api_key,
+                        "rpm": 12,
+                    },
+                }
+            )
+            labels.append(f"openrouter/{oid}")
 
-    if not models:
-        _CACHED_MODEL_BUNDLE = (None, [])
-        return _CACHED_MODEL_BUNDLE
+    if not model_list:
+        _CACHED_ROUTER = (None, [])
+        return _CACHED_ROUTER
 
-    if len(models) == 1:
-        _CACHED_MODEL_BUNDLE = (models[0], labels)
-        return _CACHED_MODEL_BUNDLE
+    present_groups = {m["model_name"] for m in model_list}
+    fallbacks: list[dict[str, list[str]]] = []
+    chain = [g for g in ("free-primary", "free-secondary", "free-openrouter", "free-auto-net") if g in present_groups]
+    if len(chain) >= 2:
+        fallbacks.append({chain[0]: chain[1:]})
 
-    from pydantic_ai.exceptions import ContentFilterError, ModelAPIError, OutputTokenLimitExceeded
-    from pydantic_ai.models.fallback import FallbackModel
-
-    fb = FallbackModel(
-        models[0],
-        *models[1:],
-        fallback_on=(ModelAPIError, ContentFilterError, OutputTokenLimitExceeded),
+    router = Router(
+        model_list=model_list,
+        fallbacks=fallbacks,
+        routing_strategy="simple-shuffle",
+        num_retries=1,
+        allowed_fails=1,
+        cooldown_time=120,
+        retry_after=2,
+        timeout=45.0,
+        enable_pre_call_checks=True,
     )
-    _CACHED_MODEL_BUNDLE = (fb, labels)
-    return _CACHED_MODEL_BUNDLE
+    _CACHED_ROUTER = (router, labels)
+    return _CACHED_ROUTER
