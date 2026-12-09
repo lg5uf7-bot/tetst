@@ -39,12 +39,13 @@ ROLE_RULES = [
     ("data", re.compile(r"\b(data engineer|analytics engineer|data scientist|business intelligence|etl|data platform)\b", re.I)),
     ("infrastructure", re.compile(r"\b(sre|site reliability|devops|infrastructure|platform engineer|cloud engineer|kubernetes|distributed systems)\b", re.I)),
     ("engineering", re.compile(r"\b(software|backend|frontend|full[- ]?stack|mobile|ios|android|systems|developer|founding engineer|product engineer|engineering manager|engineering lead|mechanical engineer|electrical engineer|aerospace engineer|solutions engineer|firmware|robotics|embedded|hardware|object storage)\b", re.I)),
-    ("design", re.compile(r"\b(designer|ux|ui/ux|design system|creative director)\b", re.I)),
+    ("design", re.compile(r"\b(designer|ux|ui/ux|design system|creative director|head of design|product design)\b", re.I)),
     ("support", re.compile(r"\b(support engineer|technical support|customer support|helpdesk)\b", re.I)),
-    ("sales_gtm", re.compile(r"\b(account executive|sdr|bdr|sales|business development|revenue|account manager|customer success|solutions architect|gtm|partnerships)\b", re.I)),
+    ("sales_gtm", re.compile(r"\b(account executive|sdr|bdr|sales|business development|revenue|account manager|customer success|solutions? architect|gtm|partnerships|ecosystem)\b", re.I)),
     ("marketing", re.compile(r"\b(marketing|growth|community lead|community manager|content|brand|communications|devrel|developer advocate|seo)\b", re.I)),
     ("people_talent", re.compile(r"\b(talent|recruiter|recruiting|people partner|human resources|\bhr\b)\b", re.I)),
     ("ops_finance_legal", re.compile(r"\b(finance|accounting|controller|legal|counsel|paralegal|operations|chief of staff|compliance|procurement)\b", re.I)),
+    ("engineering", re.compile(r"\bengineer(?:ing)?\b", re.I)),
 ]
 
 SKILLS_CI = [
@@ -307,8 +308,18 @@ async def detect_ats_deterministic(
     Tier 3: Check if company posts native jobs on its own website -> careers_type='custom_website'.
     """
     direct_candidates: list[tuple[str, str, str]] = []
-    scan_urls = list(dict.fromkeys(careers_urls + [f"https://{domain}/careers", f"https://{domain}/jobs"]))
+    scan_urls = list(
+        dict.fromkeys(
+            careers_urls
+            + [
+                f"https://{domain}/careers",
+                f"https://{domain}/jobs",
+                f"https://{domain}/recruitment",
+            ]
+        )
+    )
     fetched_careers: list[dict[str, Any]] = []
+    extra_emails: list[str] = []
 
     for prov, pat in ATS_EMBED_PATTERNS:
         for m in pat.finditer(homepage_html):
@@ -316,7 +327,7 @@ async def detect_ats_deterministic(
             if sl and sl not in BAD_SLUGS and len(sl) >= 2:
                 direct_candidates.append((prov, sl, f"homepage_embed:{domain}"))
 
-    for cu in scan_urls[:4]:
+    for cu in scan_urls[:6]:
         try:
             scr = get_scraper_for_url(cu)
             jobs = await asyncio.wait_for(scr.afetch(), timeout=20.0)
@@ -332,6 +343,7 @@ async def detect_ats_deterministic(
                     "careers_url": cu,
                     "evidence": f"direct_ats_url:{cu}",
                     "jobs": jobs,
+                    "emails": extra_emails,
                 }
         except ScraperError:
             pass
@@ -341,6 +353,9 @@ async def detect_ats_deterministic(
         page = await toolkit.fetch_site_local(cu)
         if page.get("ok"):
             fetched_careers.append(page)
+            for em in page.get("emails") or []:
+                if em not in extra_emails:
+                    extra_emails.append(em)
             blob = page.get("url", "") + "\n" + page.get("raw_html_head", "")
             for prov, pat in ATS_EMBED_PATTERNS:
                 for m in pat.finditer(blob):
@@ -411,8 +426,15 @@ async def detect_ats_deterministic(
 
     # --- Tier 3: Custom Website Careers Check ---
     for cp in fetched_careers:
+        cu = (cp.get("url") or "").lower()
         md = (cp.get("markdown") or "").lower()
-        if any(k in md for k in ("open positions", "open roles", "current openings", "apply now", "join our team", "view openings")):
+        if any(p in cu for p in ("/career", "/jobs", "/hiring", "/recruit", "recruitment", "jobs.", "careers.")) and any(
+            k in md
+            for k in (
+                "open positions", "open roles", "current openings", "apply now",
+                "join our team", "view openings", "submit your application", "we are hiring",
+            )
+        ):
             return {
                 "status": "custom_website",
                 "ats_provider": None,
@@ -423,6 +445,7 @@ async def detect_ats_deterministic(
                 "custom_careers_evidence": f"Found native careers page at {cp.get('url')} with open-roles phrasing.",
                 "review_candidate": review_candidate,
                 "jobs": [],
+                "emails": extra_emails,
             }
 
     return {
@@ -431,9 +454,13 @@ async def detect_ats_deterministic(
         "ats_board_slug": None,
         "confidence_score": 0,
         "careers_type": "none",
-        "careers_url": careers_urls[0] if careers_urls else "",
+        "careers_url": next(
+            (cp.get("url", "") for cp in fetched_careers if any(k in (cp.get("url") or "").lower() for k in ("/career", "/jobs", "/hiring", "/recruit"))),
+            "",
+        ),
         "custom_careers_evidence": "",
         "review_candidate": review_candidate,
         "has_careers_signal": bool(careers_urls or fetched_careers or review_candidate),
         "jobs": [],
+        "emails": extra_emails,
     }

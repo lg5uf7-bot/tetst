@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 from typing import Any, Callable, TypeVar
@@ -28,7 +29,7 @@ class LLMExecutionError(RuntimeError):
 
 
 def _extract_json_block(text: str) -> str:
-    raw = (text or "").strip()
+    raw = re.sub(r"<think>[\s\S]*?</think>", "", (text or ""), flags=re.I).strip()
     m = re.search(r"```(?:json)?\s*([\s\S]*?)```", raw, re.I)
     if m:
         raw = m.group(1).strip()
@@ -58,7 +59,7 @@ async def _run_litellm_agent(
     if router is None:
         return None, "no_llm_keys"
 
-    primary_group = "free-primary" if any(m["model_name"] == "free-primary" for m in router.model_list) else router.model_list[0]["model_name"]
+    primary_group = "free-pool" if any(m["model_name"] == "free-pool" for m in router.model_list) else router.model_list[0]["model_name"]
     schema_str = json.dumps(output_model.model_json_schema(), ensure_ascii=False)
     messages: list[dict[str, Any]] = [
         {
@@ -86,7 +87,18 @@ async def _run_litellm_agent(
                 kwargs["tools"] = tool_schemas
                 kwargs["tool_choice"] = "auto"
 
-            resp = await router.acompletion(**kwargs)
+            resp = None
+            for rl_attempt in range(3):
+                try:
+                    resp = await asyncio.wait_for(router.acompletion(**kwargs), timeout=50.0)
+                    break
+                except Exception as rl_exc:
+                    msg_low = str(rl_exc).lower()
+                    is_rl = any(k in msg_low for k in ("ratelimit", "rate limit", "cooldown", "429", "quota", "timeout"))
+                    if is_rl and rl_attempt < 2:
+                        await asyncio.sleep(22.0)
+                        continue
+                    raise
             model_used = str(getattr(resp, "model", "") or model_used)
             choice = resp.choices[0]
             msg = choice.message
@@ -123,12 +135,16 @@ async def _run_litellm_agent(
 
             content = getattr(msg, "content", None) or ""
             if not content.strip():
+                rc = getattr(msg, "reasoning_content", None) or ""
+                if "{" in rc and "}" in rc:
+                    content = rc
+            if not content.strip():
                 messages.append({"role": "user", "content": "Output ONLY the final JSON object matching the schema now."})
                 continue
 
             try:
                 parsed = output_model.model_validate_json(_extract_json_block(content))
-                toolkit.telemetry.llm_ok += 1
+                toolkit.telemetry.record_llm_ok(model_used)
                 return parsed, model_used
             except ValidationError as ve:
                 messages.append({"role": "assistant", "content": content[:2000]})
@@ -223,7 +239,7 @@ STARTUP_TOOLS_SCHEMA = [
 ]
 
 
-def _clean_social_dict(raw_map: dict[str, str], allow_personal: bool = False) -> dict[str, str]:
+def _clean_social_dict(raw_map: dict[str, str], allow_personal: bool = False, company_domain: str = "") -> dict[str, str]:
     clean: dict[str, str] = {}
     for k, v in (raw_map or {}).items():
         if not isinstance(v, str) or not v.strip():
@@ -232,6 +248,12 @@ def _clean_social_dict(raw_map: dict[str, str], allow_personal: bool = False) ->
         if norm:
             clean[norm[0]] = norm[1]
         elif allow_personal and k in ("portfolio", "website") and v.startswith("http"):
+            # Never store the startup's own website or yc/social URLs as personal portfolio
+            vlow = v.lower()
+            if company_domain and company_domain in vlow:
+                continue
+            if any(b in vlow for b in ("ycombinator.com", "linkedin.com", "x.com", "twitter.com", "github.com")):
+                continue
             clean[k] = v.strip()
         elif k == "email" and EMAIL_RE.match(v.strip()):
             clean["email"] = v.strip().lower()
@@ -326,6 +348,14 @@ async def run_startup_classifier_agent(
     async def h_x(handle_or_url: str) -> str:
         return json.dumps(await toolkit.fetch_x_profile(handle_or_url), ensure_ascii=False)[:2200]
 
+    # Pre-fetch 1 free TinySearch query + company X profile to cut LLM tool-calling roundtrips
+    pre_search = await toolkit.web_search_waterfall(
+        f'"{seed["name"]}" "{seed["domain"]}" funding raised OR seed OR series OR pricing OR email OR contact', num=4
+    )
+    pre_x = await toolkit.fetch_x_profile(merged_seed_socials["x"]) if merged_seed_socials.get("x") else {}
+
+    all_seed_emails = list(dict.fromkeys((seed.get("site_emails") or []) + (home_data.get("emails") or [])))[:8]
+
     prompt = (
         f"Target Startup: {seed['name']} ({seed['domain']})\n"
         f"YC Batch: {seed.get('yc_batch', '')} | YC Tags: {seed.get('tags', [])}\n"
@@ -334,10 +364,12 @@ async def run_startup_classifier_agent(
         f"YC HQ: {seed.get('hq_location', '')} | YC Stage: {seed.get('stage', '')}\n"
         f"Homepage OK: {home_data.get('ok')} | Title: {home_data.get('title', '')}\n"
         f"Clean Homepage Socials: {json.dumps(merged_seed_socials)}\n"
-        f"Homepage Emails: {home_data.get('emails', [])}\n"
-        f"Homepage Markdown Excerpt:\n{home_data.get('markdown', '')[:2400]}\n"
-        f"GitHub Org Info (inspect top_repos to judge if CORE product is open-source vs just SDKs): {json.dumps(gh_data)}\n\n"
-        "Use your tools to look up funding_stage/total_raised_usd if unknown/Early, pricing_model, use_cases, and clean social_links."
+        f"Site Contact Emails Found: {all_seed_emails}\n"
+        f"Homepage Markdown Excerpt:\n{home_data.get('markdown', '')[:2200]}\n"
+        f"GitHub Org Info (verified from site/YC only; inspect top_repos for is_open_source): {json.dumps(gh_data)}\n"
+        f"Pre-fetched Web Search Snippets (funding/pricing/HQ/email): {json.dumps(pre_search, ensure_ascii=False)[:1800]}\n"
+        f"Pre-fetched Company X Profile: {json.dumps(pre_x, ensure_ascii=False)[:1000]}\n\n"
+        "Synthesize all evidence into StartupClassification JSON. NEVER invent GitHub URLs or emails not backed by evidence."
     )
 
     out, model_info = await _run_litellm_agent(
@@ -357,7 +389,7 @@ async def run_startup_classifier_agent(
     out.social_links = _clean_social_dict({**merged_seed_socials, **(out.social_links or {})})
     if gh_data.get("github_url"):
         out.social_links.setdefault("github", gh_data["github_url"])
-    out.contact_emails = list(dict.fromkeys((out.contact_emails or []) + (home_data.get("emails") or [])))[:5]
+    out.contact_emails = list(dict.fromkeys(all_seed_emails + (out.contact_emails or [])))[:5]
     out.description_enriched = clean_plain_text(
         out.description_enriched or seed.get("description") or home_data.get("meta_description") or seed.get("one_liner") or ""
     )[:800]
@@ -531,7 +563,7 @@ FOUNDERS_TOOLS_SCHEMA = [
         "type": "function",
         "function": {
             "name": "fetch_github_user",
-            "description": "Look up a founder's GitHub user profile for public email, avatar_url, bio, location, and portfolio blog.",
+            "description": "Look up a founder's GitHub profile ONLY from an explicit github.com/username URL or handle (no name search).",
             "parameters": {"type": "object", "properties": {"handle_or_name": {"type": "string"}}, "required": ["handle_or_name"]},
         },
     },
@@ -710,11 +742,30 @@ async def run_founders_ceo_agent(
     )
 
     if out and out.founders:
+        seed_by_name = {clean_person_name(p.get("full_name") or "").lower(): p for p in seed_people if p.get("full_name")}
         for f in out.founders:
             f.full_name = clean_person_name(f.full_name)
             f.bio = clean_plain_text(f.bio)[:600]
             f.headline = clean_plain_text(f.headline)[:220]
-            f.social_links = _extract_personal_extras_from_bio(f.bio, f.social_links)
+            f.social_links = _clean_social_dict(
+                _extract_personal_extras_from_bio(f.bio, f.social_links),
+                allow_personal=True,
+                company_domain=domain,
+            )
+            sp = seed_by_name.get(f.full_name.lower())
+            if sp:
+                if not f.avatar_url and sp.get("avatar_url"):
+                    f.avatar_url = sp["avatar_url"]
+                if not f.avatar_url and sp.get("yc_avatar_url"):
+                    f.avatar_url = sp["yc_avatar_url"]
+                if not f.location and sp.get("location"):
+                    f.location = sp["location"]
+                if not f.headline and sp.get("headline"):
+                    f.headline = clean_plain_text(sp["headline"])[:220]
+            if not f.avatar_url and f.social_links.get("x"):
+                xh = f.social_links["x"].rstrip("/").split("/")[-1].lstrip("@")
+                if xh:
+                    f.avatar_url = f"https://unavatar.io/x/{xh}"
             if f"llm:{model_info}" not in f.sources_used:
                 f.sources_used.append(f"llm:{model_info}")
         return out

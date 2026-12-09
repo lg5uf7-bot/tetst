@@ -38,7 +38,8 @@ ROLE_WORDS_RE = re.compile(
 )
 
 EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
-BAD_EMAIL_DOMAINS = {"example.com", "sentry.io", "wixpress.com", "schema.org", "w3.org", "users.noreply.github.com"}
+BAD_EMAIL_DOMAINS = {"example.com", "sentry.io", "wixpress.com", "schema.org", "w3.org", "users.noreply.github.com", "acme.com", "yourdomain.com"}
+BAD_EMAIL_PREFIXES = ("noreply@", "no-reply@", "onboarding@", "delivered@", "example@", "user@", "you@", "test@", "name@", "demo@", "placeholder@")
 CREDENTIAL_SUFFIX_RE = re.compile(
     r",\s*(?:nurse practitioner|np|md|m\.d\.|phd|ph\.d\.|jd|j\.d\.|cpa|mba|rn|dds|do|pe)\b.*$",
     re.I,
@@ -196,6 +197,9 @@ class FreeToolkit:
                 if f.get("twitter_url"):
                     c = classify_social_url(str(f["twitter_url"]), allow_personal=True)
                     social_map["x"] = c[1] if c else str(f["twitter_url"]).strip()
+                yc_av = str(f.get("avatar_thumb_url") or "").strip()
+                if not yc_av.startswith("https://") or "missing.png" in yc_av:
+                    yc_av = ""
                 founders.append(
                     {
                         "full_name": clean_person_name(f.get("full_name", "")),
@@ -203,6 +207,7 @@ class FreeToolkit:
                         "social_links": social_map,
                         "linkedin_url": social_map.get("linkedin", ""),
                         "twitter_url": social_map.get("x", ""),
+                        "yc_avatar_url": yc_av,
                         "bio": clean_plain_text(f.get("founder_bio") or ""),
                         "source": "yc_data_page",
                     }
@@ -259,9 +264,11 @@ class FreeToolkit:
             extracted_md = tree.body.text(separator="\n", strip=True)
 
         careers_links: list[str] = []
+        contact_links: list[str] = []
         social_map: dict[str, str] = {}
         emails: list[str] = []
         github_org = ""
+        base_dom = clean_domain(final_url)
 
         for a in tree.css("a[href]"):
             href = (a.attributes.get("href") or "").strip()
@@ -270,16 +277,32 @@ class FreeToolkit:
                 continue
             if href.lower().startswith("mailto:"):
                 em = href[7:].split("?")[0].strip().lower()
-                if EMAIL_RE.match(em) and em.split("@")[-1] not in BAD_EMAIL_DOMAINS and em not in emails:
+                if (
+                    EMAIL_RE.match(em)
+                    and em.split("@")[-1] not in BAD_EMAIL_DOMAINS
+                    and not em.startswith(BAD_EMAIL_PREFIXES)
+                    and em not in emails
+                ):
                     emails.append(em)
                 continue
             abs_u = urljoin(final_url, href)
             low_u = abs_u.lower()
-            if any(k in low_u for k in ("/careers", "/jobs", "jobs.", "careers.", "greenhouse.io", "lever.co", "ashbyhq.com", "rippling.com", "workable.com", "smartrecruiters.com", "bamboohr.com")) or any(
-                k in txt for k in ("career", "jobs", "hiring", "open roles", "join us")
-            ):
+            if any(
+                k in low_u
+                for k in (
+                    "/careers", "/jobs", "/hiring", "/recruit", "recruitment", "open-roles", "openings",
+                    "jobs.", "careers.", "greenhouse.io", "lever.co", "ashbyhq.com",
+                    "rippling.com", "workable.com", "smartrecruiters.com", "bamboohr.com",
+                )
+            ) or any(k in txt for k in ("career", "jobs", "hiring", "open roles", "join us", "recruitment", "openings")):
                 if abs_u not in careers_links:
                     careers_links.append(abs_u)
+
+            if clean_domain(abs_u) == base_dom and any(
+                k in low_u for k in ("/contact", "/partnership", "/leadership", "/company", "/support", "/imprint", "/recruit")
+            ):
+                if abs_u not in contact_links:
+                    contact_links.append(abs_u)
 
             cls = classify_social_url(abs_u, allow_personal=False)
             if cls:
@@ -288,9 +311,14 @@ class FreeToolkit:
                 if plat == "github" and not github_org:
                     github_org = norm_u.rstrip("/").split("/")[-1]
 
-        for em in EMAIL_RE.findall(extracted_md[:4000]):
+        for em in EMAIL_RE.findall(re.sub(r"```[\s\S]*?```|`[^`]+`", " ", extracted_md[:5000])):
             eml = em.lower()
-            if eml.split("@")[-1] not in BAD_EMAIL_DOMAINS and not eml.endswith((".png", ".jpg", ".svg")) and eml not in emails:
+            if (
+                eml.split("@")[-1] not in BAD_EMAIL_DOMAINS
+                and not eml.startswith(BAD_EMAIL_PREFIXES)
+                and not eml.endswith((".png", ".jpg", ".svg"))
+                and eml not in emails
+            ):
                 emails.append(eml)
 
         jsonld_people: list[dict[str, Any]] = []
@@ -315,6 +343,7 @@ class FreeToolkit:
             "markdown": extracted_md[:8000],
             "content_hash": sha256_text(extracted_md[:6000]),
             "careers_links": careers_links[:25],
+            "contact_links": contact_links[:10],
             "social_map": social_map,
             "emails": emails[:5],
             "github_org": github_org,
@@ -361,25 +390,37 @@ class FreeToolkit:
             "our leadership", "our team", "leadership", "executive team",
             "management team", "meet the team", "about us", "advisors", "board of directors",
         }
+        investor_words = ("capital", "ventures", "series a", "series b", "series c", "seed round", "investor", "fund")
         for el in tree.css("p, span, div, h3, h4, small"):
             txt = (el.text(strip=True) or "").strip()
             if not txt or len(txt) > 65 or not ROLE_WORDS_RE.search(txt):
                 continue
-            if re.search(r"founder of\s+[A-Z]", txt):
+            if re.search(r"founder of\s+[A-Z]", txt) or any(iw in txt.lower() for iw in investor_words):
                 continue
             parent = el.parent
             if not parent:
                 continue
             anc_txt = (parent.text(separator=" ", strip=True) or "")[:400].lower()
-            if any(ph in anc_txt for ph in TESTIMONIAL_PHRASES):
+            if any(ph in anc_txt for ph in TESTIMONIAL_PHRASES) or any(iw in anc_txt for iw in investor_words):
                 continue
             if '"' in txt or "“" in txt or "”" in txt:
                 continue
-            container = parent.parent or parent
+            cand_parent = parent.parent
+            if cand_parent and len(cand_parent.css("h2, h3, h4, h5")) <= 2 and len(cand_parent.css("a[href*='linkedin.com/in/']")) <= 1:
+                container = cand_parent
+            else:
+                container = parent
+            if len(container.css("a[href*='linkedin.com/in/']")) > 1:
+                # Multiple people share this container; do not assign someone else's LinkedIn/X
+                container_links_safe = False
+            else:
+                container_links_safe = True
             cand_name = ""
             for h in container.css("h2, h3, h4, h5, strong, a"):
                 ht = clean_person_name(h.text(strip=True) or "")
-                if ht.lower() in bad_headings or any(bw in ht.lower() for bw in ("strategy", "committee", "department", "leadership", "management")):
+                if ht.lower() in bad_headings or any(
+                    bw in ht.lower() for bw in ("strategy", "committee", "department", "leadership", "management", "capital", "ventures", "series", "fund", "partners")
+                ):
                     continue
                 if 3 <= len(ht) <= 45 and ht != txt and not ROLE_WORDS_RE.search(ht):
                     words = ht.split()
@@ -390,11 +431,12 @@ class FreeToolkit:
                 continue
             seen.add(cand_name.lower())
             smap: dict[str, str] = {}
-            for a in container.css("a[href]"):
-                href = (a.attributes.get("href") or "").strip()
-                c = classify_social_url(href, allow_personal=True)
-                if c:
-                    smap[c[0]] = c[1]
+            if container_links_safe:
+                for a in container.css("a[href]"):
+                    href = (a.attributes.get("href") or "").strip()
+                    c = classify_social_url(href, allow_personal=True)
+                    if c:
+                        smap[c[0]] = c[1]
             people.append(
                 {
                     "full_name": cand_name,
@@ -424,12 +466,26 @@ class FreeToolkit:
                 blog = (org.get("blog") or "").lower()
                 if expected_domain and blog and expected_domain not in blog:
                     return {}
-                rr = await self.http.get(
-                    f"https://api.github.com/orgs/{cand}/repos?sort=stars&per_page=8", headers=headers
+                login = org.get("login") or cand
+                # GitHub Search API properly sorts by stars descending (unlike /orgs/{org}/repos!)
+                sr = await self.http.get(
+                    "https://api.github.com/search/repositories",
+                    params={"q": f"org:{login} fork:false", "sort": "stars", "order": "desc", "per_page": 8},
+                    headers=headers,
                 )
-                repos = rr.json() if rr.status_code == 200 else []
-                public_repos = [x for x in repos if isinstance(x, dict) and not x.get("fork")]
-                total_stars = sum(int(x.get("stargazers_count") or 0) for x in public_repos)
+                if sr.status_code == 200:
+                    public_repos = [x for x in (sr.json().get("items") or []) if isinstance(x, dict)]
+                else:
+                    rr = await self.http.get(
+                        f"https://api.github.com/orgs/{cand}/repos?sort=pushed&per_page=30", headers=headers
+                    )
+                    repos = rr.json() if rr.status_code == 200 else []
+                    public_repos = sorted(
+                        [x for x in repos if isinstance(x, dict) and not x.get("fork")],
+                        key=lambda x: int(x.get("stargazers_count") or 0),
+                        reverse=True,
+                    )
+                total_stars = sum(int(x.get("stargazers_count") or 0) for x in public_repos[:8])
                 top_repos = [
                     {
                         "name": x.get("name"),
@@ -439,7 +495,6 @@ class FreeToolkit:
                     }
                     for x in public_repos[:5]
                 ]
-                login = org.get("login") or cand
                 return {
                     "github_org": login,
                     "github_url": f"https://github.com/{login}",
@@ -454,23 +509,17 @@ class FreeToolkit:
             self.telemetry.record_tool_error("github_org", f"{cand} {exc}")
         return {}
 
-    async def fetch_github_user(self, handle_or_name: str) -> dict[str, Any]:
-        """Free GitHub public user profile lookup (public email, avatar, blog/portfolio, X handle)."""
-        q = (handle_or_name or "").strip()
-        if not q:
+    async def fetch_github_user(self, handle_or_url: str) -> dict[str, Any]:
+        """Verified GitHub user profile lookup ONLY from an explicit github.com URL or handle (no blind name search)."""
+        q = (handle_or_url or "").strip()
+        if not q or " " in q:
             return {}
         headers = {"Accept": "application/vnd.github+json"}
         if self.cfg.github_token:
             headers["Authorization"] = f"Bearer {self.cfg.github_token}"
         try:
-            login = q.rstrip("/").split("/")[-1] if "github.com/" in q.lower() else (q if " " not in q else "")
-            if not login:
-                sr = await self.http.get("https://api.github.com/search/users", params={"q": q, "per_page": 2}, headers=headers)
-                if sr.status_code == 200:
-                    items = sr.json().get("items") or []
-                    if items:
-                        login = items[0].get("login") or ""
-            if not login:
+            login = q.rstrip("/").split("/")[-1].lstrip("@") if "github.com/" in q.lower() else q.lstrip("@")
+            if not login or not re.match(r"^[A-Za-z0-9-]+$", login):
                 return {}
             r = await self.http.get(f"https://api.github.com/users/{login}", headers=headers)
             if r.status_code != 200:
@@ -478,9 +527,6 @@ class FreeToolkit:
                     self.telemetry.record_tool_error("github_user", f"{login} HTTP {r.status_code}")
                 return {}
             u = r.json()
-            # If user searched by name, ensure returned display name closely matches
-            if " " in q and u.get("name") and fuzz.token_sort_ratio(q.lower(), str(u["name"]).lower()) < 80:
-                return {}
             self.telemetry.github_user_ok += 1
             return {
                 "github_url": u.get("html_url") or f"https://github.com/{login}",
@@ -803,7 +849,7 @@ class FreeToolkit:
                         c = classify_social_url(xp["website"], allow_personal=True)
                         if c:
                             smap.setdefault(c[0], c[1])
-                        elif str(xp["website"]).startswith("http"):
+                        elif str(xp["website"]).startswith("http") and clean_domain(xp["website"]) != domain:
                             smap.setdefault("portfolio", xp["website"])
                     if xp.get("recent_posts"):
                         p["x_recent_posts"] = xp["recent_posts"]
@@ -822,7 +868,7 @@ class FreeToolkit:
                         c = classify_social_url(gh["blog"], allow_personal=True)
                         if c:
                             smap.setdefault(c[0], c[1])
-                        elif str(gh["blog"]).startswith("http"):
+                        elif str(gh["blog"]).startswith("http") and clean_domain(gh["blog"]) != domain:
                             smap.setdefault("portfolio", gh["blog"])
                     if "github_user" not in used:
                         used.append("github_user")
@@ -842,6 +888,16 @@ class FreeToolkit:
                             p["linkedin_url"] = c[1]
                     if "tinysearch_linkedin" not in used:
                         used.append("tinysearch_linkedin")
+
+            # Avatar fallback cascade: mdfromx/xcrap -> GitHub user -> unavatar.io/x -> YC profile portrait
+            if not p.get("avatar_url"):
+                xh = (smap.get("x") or "").rstrip("/").split("/")[-1].lstrip("@")
+                if xh:
+                    p["avatar_url"] = f"https://unavatar.io/x/{xh}"
+                elif p.get("yc_avatar_url"):
+                    p["avatar_url"] = p["yc_avatar_url"]
+                    if "yc_avatar" not in used:
+                        used.append("yc_avatar")
 
         return used
 

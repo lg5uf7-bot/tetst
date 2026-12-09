@@ -1,4 +1,4 @@
-"""Configuration + Direct LiteLLM Router with Dynamic Daily Free Model Discovery & Cooldowns."""
+"""Configuration + Direct LiteLLM Router with Usage-Based Multi-Model Rotation & Cooldowns."""
 
 from __future__ import annotations
 
@@ -48,10 +48,16 @@ class RunTelemetry:
     llm_failed: int = 0
     llm_errors: list[str] = field(default_factory=list)
     tool_errors: list[str] = field(default_factory=list)
+    models_used: dict[str, int] = field(default_factory=dict)
     tinysearch_calls: int = 0
     tinysearch_ok: int = 0
     mdfromx_ok: int = 0
     github_user_ok: int = 0
+
+    def record_llm_ok(self, model: str) -> None:
+        self.llm_ok += 1
+        m = (model or "unknown").split("/")[-1][:40]
+        self.models_used[m] = self.models_used.get(m, 0) + 1
 
     def record_llm_error(self, msg: str) -> None:
         self.llm_failed += 1
@@ -68,6 +74,7 @@ class RunTelemetry:
         parts = [
             f"llm_ok={self.llm_ok}",
             f"llm_failed={self.llm_failed}",
+            f"models={self.models_used}",
             f"tinysearch={self.tinysearch_ok}/{self.tinysearch_calls}",
             f"mdfromx_ok={self.mdfromx_ok}",
             f"gh_user_ok={self.github_user_ok}",
@@ -83,9 +90,28 @@ def get_settings() -> Settings:
     return Settings()
 
 
+def _gemini_rpm_tpm(model_id: str) -> tuple[int, int]:
+    """Conservative free-tier RPM/TPM budget per Gemini model so LiteLLM rotates before hitting 429."""
+    mid = model_id.lower()
+    if "flash-lite" in mid:
+        return 12, 200_000
+    if "flash" in mid:
+        return 8, 200_000
+    if "pro" in mid:
+        return 3, 120_000
+    return 6, 150_000
+
+
 def discover_live_gemini_models(api_key: str) -> list[str]:
-    """Query Google AI Studio live catalog for active text/tool models."""
-    fallback_order = ["gemini-flash-latest", "gemini-flash-lite-latest", "gemini-3.5-flash-lite"]
+    """Query Google AI Studio live catalog and return ALL active free generative text/tool models."""
+    fallback_order = [
+        "gemini-3.5-flash-lite",
+        "gemini-3.1-flash-lite",
+        "gemini-2.5-flash-lite",
+        "gemini-2.5-flash",
+        "gemini-flash-lite-latest",
+        "gemini-flash-latest",
+    ]
     if not api_key:
         return []
     try:
@@ -102,20 +128,28 @@ def discover_live_gemini_models(api_key: str) -> list[str]:
             if "generateContent" not in methods:
                 continue
             mid = str(m.get("name") or "").replace("models/", "")
-            if any(x in mid for x in ("tts", "image", "embedding", "aqa", "1.5", "2.0", "live", "veo", "imagen", "robotics", "computer-use")):
+            if any(
+                x in mid
+                for x in (
+                    "tts", "image", "embedding", "aqa", "1.5", "2.0", "live",
+                    "veo", "imagen", "robotics", "computer-use", "gemma", "deep-research",
+                )
+            ):
                 continue
-            if mid in ("gemini-2.5-flash", "gemini-2.5-pro", "gemini-3.5-flash"):
+            # Skip dated snapshots (-001 / -exp) when base aliases already exist unless needed
+            if re.search(r"-(?:00\d|exp)$", mid):
                 continue
             live_names.add(mid)
 
-        def ver_key(mid: str) -> tuple[int, float]:
+        def ver_key(mid: str) -> tuple[int, float, int]:
             bucket = 0 if ("flash-lite" in mid and "preview" not in mid) else (1 if ("flash" in mid and "pro" not in mid) else 2)
             mm = re.search(r"gemini-(\d+\.\d+)", mid)
             ver = float(mm.group(1)) if mm else 0.0
-            return (bucket, -ver)
+            is_prev = 1 if "preview" in mid else 0
+            return (bucket, -ver, is_prev)
 
         ranked = sorted(live_names, key=ver_key)
-        return ranked[:3] if ranked else fallback_order
+        return ranked[:10] if ranked else fallback_order
     except Exception:
         return fallback_order
 
@@ -161,7 +195,11 @@ def discover_live_openrouter_free_models() -> list[str]:
 
 
 def build_litellm_router(settings: Settings | None = None, force_refresh: bool = False) -> tuple[Router | None, list[str]]:
-    """Build direct LiteLLM Router with RPM limits, 429 cooldowns, and cross-provider fallbacks."""
+    """
+    Build direct LiteLLM Router with usage-based-routing-v2 + per-model RPM/TPM pre-call checks.
+    All discovered Gemini models share the 'free-pool' group so LiteLLM balances across EVERY
+    free model instead of exhausting a single model at 15 RPM, then falls back to OpenRouter.
+    """
     global _CACHED_ROUTER
     if _CACHED_ROUTER is not None and not force_refresh:
         return _CACHED_ROUTER
@@ -173,33 +211,42 @@ def build_litellm_router(settings: Settings | None = None, force_refresh: bool =
     if cfg.gemini_api_key:
         g_ids = [cfg.gemini_model] if cfg.gemini_model else discover_live_gemini_models(cfg.gemini_api_key)
         for idx, gid in enumerate(g_ids):
+            rpm, tpm = _gemini_rpm_tpm(gid)
+            safe_id = re.sub(r"[^A-Za-z0-9_-]+", "-", f"gem-{idx}-{gid}")
             model_list.append(
                 {
-                    "model_name": "free-primary" if idx == 0 else "free-secondary",
+                    "model_name": "free-pool",
                     "litellm_params": {
                         "model": f"gemini/{gid}",
                         "api_key": cfg.gemini_api_key,
-                        "rpm": 10 if "lite" in gid else 4,
+                        "rpm": rpm,
+                        "tpm": tpm,
                     },
+                    "model_info": {"id": safe_id},
                 }
             )
-            labels.append(f"gemini/{gid}")
+            labels.append(f"gemini/{gid}(rpm={rpm})")
 
     if cfg.openrouter_api_key:
         or_ids = [cfg.openrouter_model] if cfg.openrouter_model else discover_live_openrouter_free_models()
+        # Keep up to 4 named OpenRouter :free models inside the unified 'free-pool' (5 RPM each = 20 RPM global free limit)
+        # alongside Gemini models so LiteLLM balances across BOTH providers together!
         for idx, oid in enumerate(or_ids):
-            group = "free-primary" if not cfg.gemini_api_key and idx == 0 else ("free-openrouter" if oid != "openrouter/free" else "free-auto-net")
+            is_auto = oid == "openrouter/free"
+            safe_id = "or-auto" if is_auto else re.sub(r"[^A-Za-z0-9_-]+", "-", f"or-{idx}-{oid}")
             model_list.append(
                 {
-                    "model_name": group,
+                    "model_name": "free-auto-net" if is_auto else "free-pool",
                     "litellm_params": {
                         "model": f"openrouter/{oid}",
                         "api_key": cfg.openrouter_api_key,
-                        "rpm": 12,
+                        "rpm": 10 if is_auto else 5,
+                        "tpm": 150_000,
                     },
+                    "model_info": {"id": safe_id},
                 }
             )
-            labels.append(f"openrouter/{oid}")
+            labels.append(f"openrouter/{oid}(rpm={10 if is_auto else 5})")
 
     if not model_list:
         _CACHED_ROUTER = (None, [])
@@ -207,20 +254,19 @@ def build_litellm_router(settings: Settings | None = None, force_refresh: bool =
 
     present_groups = {m["model_name"] for m in model_list}
     fallbacks: list[dict[str, list[str]]] = []
-    chain = [g for g in ("free-primary", "free-secondary", "free-openrouter", "free-auto-net") if g in present_groups]
-    if len(chain) >= 2:
-        fallbacks.append({chain[0]: chain[1:]})
+    if "free-pool" in present_groups and "free-auto-net" in present_groups:
+        fallbacks.append({"free-pool": ["free-auto-net"]})
 
     router = Router(
         model_list=model_list,
         fallbacks=fallbacks,
-        routing_strategy="simple-shuffle",
-        num_retries=1,
-        allowed_fails=1,
-        cooldown_time=120,
-        retry_after=2,
-        timeout=45.0,
+        routing_strategy="usage-based-routing-v2",
         enable_pre_call_checks=True,
+        num_retries=1,
+        allowed_fails=2,
+        cooldown_time=25,
+        retry_after=1,
+        timeout=45.0,
     )
     _CACHED_ROUTER = (router, labels)
     return _CACHED_ROUTER

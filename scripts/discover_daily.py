@@ -67,14 +67,31 @@ async def process_single_startup(
             yc_dp_task, home_task, about_task, team_task, wiki_task
         )
 
+        # Fetch up to 3 discovered internal high-value pages (e.g. /recruitment.html, /partnerships.html, /leadership.html, /contact)
+        seen_fetched = {
+            (home_data.get("url") or "").rstrip("/"),
+            f"https://{domain}/about",
+            f"https://{domain}/team",
+        }
+        extra_urls = [u for u in (home_data.get("contact_links") or []) if u.rstrip("/") not in seen_fetched][:3]
+        extra_pages = await asyncio.gather(*(toolkit.fetch_site_local(u) for u in extra_urls)) if extra_urls else []
+
+        # ONLY fetch GitHub org when an explicit GitHub link exists on YC or the startup's own website (NO blind guessing!)
         gh_cand = ""
         if yc_dp.get("github_url"):
             gh_cand = yc_dp["github_url"].rstrip("/").split("/")[-1]
         elif home_data.get("github_org"):
             gh_cand = home_data["github_org"]
-        else:
-            gh_cand = domain.split(".")[0]
-        gh_data = await toolkit.fetch_github_org(gh_cand, domain)
+        elif about_data.get("github_org"):
+            gh_cand = about_data["github_org"]
+        gh_data = await toolkit.fetch_github_org(gh_cand, domain) if gh_cand else {}
+
+        site_emails: list[str] = []
+        for pg in (home_data, about_data, team_data, *extra_pages):
+            if pg.get("ok"):
+                for em in pg.get("emails") or []:
+                    if em not in site_emails:
+                        site_emails.append(em)
 
         seed = {
             "domain": domain,
@@ -89,19 +106,21 @@ async def process_single_startup(
             "stage": yc_row.get("stage") or "",
             "team_size": yc_dp.get("team_size") or yc_row.get("team_size"),
             "year_founded": yc_dp.get("year_founded"),
+            "site_emails": site_emails,
         }
 
         seed_people: list[dict[str, Any]] = []
         seed_people.extend(yc_dp.get("founders") or [])
-        for page in (home_data, about_data, team_data):
+        for page in (home_data, about_data, team_data, *extra_pages):
             if page.get("ok"):
                 seed_people.extend(page.get("jsonld_people") or [])
                 seed_people.extend(page.get("dom_people") or [])
         seed_people.extend(wiki_people or [])
 
         careers_links = list(home_data.get("careers_links") or [])
-        if about_data.get("ok"):
-            careers_links.extend(about_data.get("careers_links") or [])
+        for pg in (about_data, *extra_pages):
+            if pg.get("ok"):
+                careers_links.extend(pg.get("careers_links") or [])
         ats_res = await detect_ats_deterministic(
             toolkit=toolkit,
             domain=domain,
@@ -109,6 +128,9 @@ async def process_single_startup(
             careers_urls=list(dict.fromkeys(careers_links)),
             homepage_html=home_data.get("raw_html_head", ""),
         )
+        for em in ats_res.get("emails") or []:
+            if em not in site_emails:
+                site_emails.append(em)
 
         try:
             cls_task = run_startup_classifier_agent(toolkit, seed, home_data, gh_data, allow_no_llm=allow_no_llm)
@@ -150,30 +172,35 @@ async def process_single_startup(
         startup_sources.extend(cls_sources)
         startup_sources = list(dict.fromkeys(startup_sources))
 
+        def _ne(val: str | None) -> str | None:
+            v = (val or "").strip()
+            return v if v else None
+
         full_description = clean_plain_text(seed["description"] or classified.description_enriched or seed["one_liner"])
         is_oss = bool(classified.is_open_source)
-        gh_url = gh_data.get("github_url") or (classified.social_links or {}).get("github", "")
+        gh_url = _ne(gh_data.get("github_url") or (classified.social_links or {}).get("github", ""))
+        merged_emails = list(dict.fromkeys((classified.contact_emails or []) + site_emails))[:8]
 
         startup_row = {
             "domain": domain,
             "name": name,
             "website_url": website,
-            "yc_slug": yc_slug,
-            "yc_batch": seed["yc_batch"],
-            "one_liner": seed["one_liner"],
-            "description": full_description[:4000],
+            "yc_slug": _ne(yc_slug),
+            "yc_batch": _ne(seed["yc_batch"]),
+            "one_liner": _ne(seed["one_liner"]),
+            "description": _ne(full_description[:4000]),
             "primary_category": classified.primary_category,
             "sub_categories": classified.sub_categories,
             "smart_tags": classified.smart_tags,
             "use_cases": classified.use_cases,
             "ai_tier": classified.ai_tier,
-            "business_model": classified.business_model,
-            "pricing_model": classified.pricing_model,
-            "target_customer": classified.target_customer,
-            "what_sets_it_apart": classified.what_sets_it_apart,
-            "hq_location": classified.hq_location or seed["hq_location"],
-            "country": classified.country,
-            "funding_stage": classified.funding_stage or seed["stage"],
+            "business_model": _ne(classified.business_model),
+            "pricing_model": _ne(classified.pricing_model),
+            "target_customer": _ne(classified.target_customer),
+            "what_sets_it_apart": _ne(classified.what_sets_it_apart),
+            "hq_location": _ne(classified.hq_location or seed["hq_location"]),
+            "country": _ne(classified.country),
+            "funding_stage": _ne(classified.funding_stage or seed["stage"]),
             "total_raised_usd": classified.total_raised_usd,
             "year_founded": seed["year_founded"],
             "team_size": seed["team_size"],
@@ -181,13 +208,13 @@ async def process_single_startup(
             "github_url": gh_url,
             "github_stars": gh_data.get("github_stars", 0),
             "social_links": classified.social_links,
-            "contact_emails": classified.contact_emails,
-            "ats_provider": ats_res.get("ats_provider"),
-            "ats_board_slug": ats_res.get("ats_board_slug"),
+            "contact_emails": merged_emails,
+            "ats_provider": _ne(ats_res.get("ats_provider")),
+            "ats_board_slug": _ne(ats_res.get("ats_board_slug")),
             "ats_confidence": ats_res.get("confidence_score", 0),
             "careers_type": ats_res.get("careers_type", "unknown"),
-            "careers_url": ats_res.get("careers_url", ""),
-            "custom_careers_evidence": ats_res.get("custom_careers_evidence", ""),
+            "careers_url": _ne(ats_res.get("careers_url")),
+            "custom_careers_evidence": _ne(ats_res.get("custom_careers_evidence")),
             "liveness_status": "alive" if home_data.get("ok") else "unreachable",
             "open_jobs_count": len(norm_jobs),
             "data_sources": startup_sources,
@@ -212,18 +239,18 @@ async def process_single_startup(
                     "name_key": nk,
                     "full_name": f.full_name.strip(),
                     "role_type": f.role_type,
-                    "title": f.title,
+                    "title": _ne(f.title),
                     "is_current": f.is_current,
-                    "headline": f.headline[:240],
-                    "location": f.location[:120],
-                    "bio": f.bio[:1000],
-                    "avatar_url": f.avatar_url,
+                    "headline": _ne(f.headline[:240]),
+                    "location": _ne(f.location[:120]),
+                    "bio": _ne(f.bio[:1000]),
+                    "avatar_url": _ne(f.avatar_url),
                     "social_links": f.social_links,
                     "past_companies": f.past_companies,
                     "education": f.education,
                     "is_repeat_founder": f.is_repeat_founder,
                     "sources_used": f.sources_used,
-                    "evidence_url": f.evidence_url,
+                    "evidence_url": _ne(f.evidence_url),
                     "confidence": f.confidence,
                     "last_verified_at": now_iso,
                     "updated_at": now_iso,
@@ -326,7 +353,7 @@ async def run_discovery(
             selected = pool[:limit]
 
         print(f"[2/3] Running LiteLLM Sub-Agents + ats-scrapers on {len(selected)} startups (sort={sort_by}, hiring_only={hiring_only})...")
-        sem = asyncio.Semaphore(2)
+        sem = asyncio.Semaphore(1)
         results = await asyncio.gather(*(process_single_startup(sem, toolkit, r, allow_no_llm=allow_no_llm) for r in selected))
 
         ok_results = [x for x in results if "startup" in x]
