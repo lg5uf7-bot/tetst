@@ -1,15 +1,57 @@
-# Startup Jobs Intelligence v3.3 (Direct LiteLLM Router, Free X/Search/Markdown APIs, Clean Data & Visible Telemetry)
+# Startup Jobs Intelligence v3.3 (Modular Tools, Separated Prompts, Unified LiteLLM Pool & Visible Telemetry)
 
 Lean, free-first startup, founder/CEO, and jobs intelligence pipeline:
-- **Direct `litellm.Router` (`src/config.py`):** Queries Google AI Studio (`/v1beta/models`) and OpenRouter (`/api/v1/models?supported_parameters=tools`) live on startup for `$0` models, wiring RPM caps, `allowed_fails=1` + `cooldown_time=120s`, and automatic cross-provider fallbacks.
-- **Visible Error Telemetry (`github_action_runs`):** Never hides LLM or tool errors behind a fake `"success"` status — records `status` (`success | partial_failure | failed`) and full error summaries in `github_action_runs.notes`.
-- **Free Zero-Burn Data Stack (`src/free_tools.py`):**
-  - **TinySearch & TinyFetch** (`api.search.tinyfish.ai` / `api.fetch.tinyfish.ai` with `X-API-Key` — **12,000 searches/day + 1,000 JS Markdown fetches/day FREE**), plus `ddgs` and keyless Jina Reader (`r.jina.ai`).
-  - **Zero-Key X Profiles:** **`mdfromx.com`** (primary) + **`xcrap.cc`** (fallback) for permanent `pbs.twimg.com` `avatar_url`, bio, location, website/LinkedIn links, and recent posts.
-  - **GitHub Public API:** Extracts public founder emails, portfolios, avatars, and top repository licenses/stars (distinguishing true core-product open-source vs companies that only host SDKs).
-  - *Note:* `Context.dev` credit-burning endpoints are removed so no monthly credits are wasted.
+- **Unified `litellm.Router` Pool (`src/config.py`):** Queries Google AI Studio (`/v1beta/models`) and OpenRouter (`/api/v1/models?supported_parameters=tools`) live at startup for `$0` models, combines both providers inside `free-pool` with per-model RPM/TPM budgets (`usage-based-routing-v2` + `enable_pre_call_checks=True`), `allowed_fails=2` + `cooldown_time=25s`, and `openrouter/free` as overflow.
+- **Full YC Seed Eligibility (`scripts/discover_daily.py`):** Processes all YC companies with valid domains sequentially (`Semaphore(1)`), including `Inactive`, `Dead`, and `Acquired` companies (filtered only by `--limit`, `--slugs`, and `--hiring-only`).
+- **Modular Free Tools (`src/tools/`):**
+  - `src/tools/base.py`: `FreeToolkitBase` + shared normalizers (`clean_domain`, `clean_plain_text`, `clean_person_name`, `classify_social_url`, `sha256_text`).
+  - `src/tools/yc.py`: `yc-oss` catalog + YC `data-page` JSON extraction.
+  - `src/tools/website.py`: Local HTML parser (`selectolax`, `trafilatura`, `extruct` JSON-LD) + TinyFetch / Jina Reader / Firecrawl markdown waterfall.
+  - `src/tools/search.py`: Web search waterfall (TinySearch -> Tavily -> Serper -> `ddgs`) + optional Monid LinkedIn search.
+  - `src/tools/x_profile.py`: Zero-key public X profiles via `mdfromx.com` (primary) and `xcrap.cc` (fallback).
+  - `src/tools/github.py`: Verified GitHub org star/license inspection + explicit GitHub user lookup (no blind guessing).
+  - `src/tools/wikipedia.py`: Domain-verified Wikipedia founder/executive infobox lookup.
+  - *(Backward-compatible shim retained in `src/free_tools.py`.)*
+- **Separated Engineering-Grade Prompts (`src/prompts/`):**
+  - `src/prompts/startup_classifier.py`: `SYSTEM_PROMPT` & `TOOLS_SCHEMA` for Sub-Agent 1 (taxonomy, funding, `is_open_source` strictness, SEO/AEO).
+  - `src/prompts/ats_careers.py`: `SYSTEM_PROMPT` & `TOOLS_SCHEMA` for Sub-Agent 2 (domain-verified ATS vs native careers).
+  - `src/prompts/founders_ceo.py`: `SYSTEM_PROMPT` & `TOOLS_SCHEMA` for Sub-Agent 3 (multi-founder + CEO coverage, zero hallucination).
+- **Visible Error Telemetry (`github_action_runs`):** Records `status` (`success | partial_failure | failed`), active models used, and full error summaries in `github_action_runs.notes`.
 - **Clean Jobs & Anti-Collision ATS Engine (`src/ats_engine.py`):**
-  - Strips all raw HTML into clean plain text in `jobs.description_plain`, drops `jobs.raw_json` & `startups.tech_stack_inferred`, filters `"TEST"` jobs, fixes `role_family` (`product` / `engineering` / `sales_gtm` / `marketing`), and prevents brand-name ATS collisions (e.g. `tryrender.ai` vs `render.com`).
+  - Strips raw HTML into plain text in `jobs.description_plain`, drops `jobs.raw_json` & `startups.tech_stack_inferred`, filters test jobs, classifies `role_family`, and enforces strict domain ownership on ATS boards.
+
+## Repository Structure
+
+```text
+├── scripts/
+│   ├── discover_daily.py        # System 1: YC discovery + sequential sub-agents
+│   └── refresh_due.py           # System 2: deterministic ATS sync + hash-gated refresh
+├── src/
+│   ├── tools/                   # Modular free-first data & search tools
+│   │   ├── __init__.py          # Composes FreeToolkit & re-exports helpers
+│   │   ├── base.py
+│   │   ├── yc.py
+│   │   ├── website.py
+│   │   ├── search.py
+│   │   ├── x_profile.py
+│   │   ├── github.py
+│   │   └── wikipedia.py
+│   ├── prompts/                 # Separated sub-agent system prompts & schemas
+│   │   ├── __init__.py
+│   │   ├── startup_classifier.py
+│   │   ├── ats_careers.py
+│   │   └── founders_ceo.py
+│   ├── agents.py                # Sub-agent orchestration & LiteLLM tool-call loop
+│   ├── ats_engine.py            # ATS detection, domain proof & job normalization
+│   ├── config.py                # Settings, RunTelemetry & LiteLLM Router pool
+│   ├── models.py                # Pydantic strict JSON output schemas
+│   ├── supabase_client.py       # PostgREST upsert/query & CSV exporter
+│   └── free_tools.py            # Backward-compatible re-export shim
+├── .github/workflows/
+│   ├── 01_discover_daily.yml
+│   └── 02_refresh_due.yml
+└── supabase_v3_schema.sql
+```
 
 ## GitHub Secrets / `.env` Keys
 
@@ -21,4 +63,4 @@ Lean, free-first startup, founder/CEO, and jobs intelligence pipeline:
 | `SUPABASE_URL` & `SUPABASE_SERVICE_ROLE_KEY` | **For DB sync** | Supabase PostgREST (`--mode csv` works without DB keys) |
 | `TAVILY_API_KEY`, `FIRECRAWL_API_KEY`, `JINA_API_KEY`, `SERPER_API_KEY`, `MONID_API_KEY`, `GITHUB_TOKEN` | Optional | Extra search/fetch/rate-limit boosters |
 
-> **Database Setup:** Run the updated `supabase_v3_schema.sql` in Supabase SQL Editor before running v3.3 (drops `jobs.raw_json` and `startups.tech_stack_inferred` cleanly).
+> **Database Setup:** Run `supabase_v3_schema.sql` in Supabase SQL Editor before running v3.3.

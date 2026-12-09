@@ -11,7 +11,16 @@ from pydantic import BaseModel, ValidationError
 
 from .ats_engine import _jobs_match_domain, fetch_board_jobs_safe, infer_country_from_location
 from .config import Settings, build_litellm_router, get_settings
-from .free_tools import (
+from .models import ATSCareersDecision, FounderRecord, FoundersOutput, StartupClassification
+from .prompts import (
+    ATS_SYSTEM_PROMPT,
+    ATS_TOOLS_SCHEMA,
+    FOUNDERS_SYSTEM_PROMPT,
+    FOUNDERS_TOOLS_SCHEMA,
+    STARTUP_SYSTEM_PROMPT,
+    STARTUP_TOOLS_SCHEMA,
+)
+from .tools import (
     EMAIL_RE,
     ROLE_WORDS_RE,
     FreeToolkit,
@@ -19,7 +28,6 @@ from .free_tools import (
     clean_person_name,
     clean_plain_text,
 )
-from .models import ATSCareersDecision, FounderRecord, FoundersOutput, StartupClassification
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -165,78 +173,8 @@ async def _run_litellm_agent(
 
 # ---------------------------------------------------------------------------
 # Sub-Agent 1: Startup Data, SEO/AEO Enrichment & Classification
+# (Prompt & tool schema imported from src/prompts/startup_classifier.py)
 # ---------------------------------------------------------------------------
-STARTUP_SYSTEM_PROMPT = """
-# ROLE
-You are a Senior Startup Intelligence Analyst and Taxonomy/SEO/AEO Data Architect.
-
-# OBJECTIVE
-Produce a complete, verified, structured profile of the target startup using seed facts AND your tools so the startup can be accurately discovered in AI search & SEO.
-
-# MANDATORY TOOL EXECUTION RULES
-1. Audit the seed data carefully. Whenever ANY of these are missing, vague, or empty:
-   - `description_enriched` (must be 2-4 crisp plain-text sentences if YC description is empty/short)
-   - `funding_stage` (replace vague "Early" or blank with real stage: Pre-Seed, Seed, Series A, etc.) and `total_raised_usd` (integer USD if publicly announced)
-   - `use_cases` (3-5 concrete workflows/problems solved), `pricing_model`, `hq_location`, `country` (2-letter ISO)
-   - `social_links` (`linkedin`, `x`, `github`, `youtube`, `discord`, `instagram`, `crunchbase`, `wellfound`), `contact_emails`
-2. Call `search_web_company` (e.g. `"{company_name}" "{domain}" funding raised OR seed OR series OR pricing OR headquarters`) when funding, HQ, or pricing is missing!
-3. Call `fetch_page_markdown` on `https://{domain}/about` or `https://{domain}/pricing` if homepage lacked pricing, use cases, or description.
-4. Call `fetch_x_profile` on the company's X handle if present to extract recent announcements, funding mentions, or location.
-5. CRITICAL `is_open_source` RULE:
-   - Set `is_open_source=true` ONLY if the startup's CORE PRODUCT or primary platform is open-source (e.g. Firecrawl, Supabase, PostHog, n8n).
-   - Set `is_open_source=false` if it is a closed/commercial SaaS/AI startup that merely hosts client SDKs, demos, or cookbooks on GitHub!
-6. Anti-noise rule for `social_links`:
-   - ONLY store official company profile URLs. NEVER store individual `/status/` tweets or `/admin/dashboard` URLs.
-
-# CLASSIFICATION RUBRICS
-- Keep ALL categories accurately:
-  - Real estate / construction / freight / logistics -> `PropTech_Logistics`
-  - E-commerce / storefronts / shopping / collectibles / retail -> `Ecommerce_Retail`
-  - Robotics / drones / semiconductors / 3D hardware / workstations -> `Robotics_Hardware` or `Aerospace_Hardware`
-  - Developer APIs / databases / analytics / ETL / cloud infra -> `DevTools_Data`
-  - Payments / banking / treasury / insurance -> `Fintech`
-  - Clinical / patient / biotech / pharma -> `Healthcare_Bio`
-- `ai_tier`: `ai_native` (AI/ML/agents ARE the core product), `ai_enabled` (adds AI features to another workflow), `non_ai`.
-""".strip()
-
-STARTUP_TOOLS_SCHEMA = [
-    {
-        "type": "function",
-        "function": {
-            "name": "search_web_company",
-            "description": "Search Google/web (TinySearch -> Tavily -> ddgs) for funding round/amount, HQ, pricing, or socials.",
-            "parameters": {
-                "type": "object",
-                "properties": {"query": {"type": "string", "description": "Focused search query"}},
-                "required": ["query"],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "fetch_page_markdown",
-            "description": "Fetch a company webpage (/about, /pricing, /contact) as markdown + clean socials + emails.",
-            "parameters": {
-                "type": "object",
-                "properties": {"url": {"type": "string", "description": "Full https URL"}},
-                "required": ["url"],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "fetch_x_profile",
-            "description": "Fetch public X/Twitter profile, bio, location, website, and recent posts for a company handle.",
-            "parameters": {
-                "type": "object",
-                "properties": {"handle_or_url": {"type": "string", "description": "X handle or URL"}},
-                "required": ["handle_or_url"],
-            },
-        },
-    },
-]
 
 
 def _clean_social_dict(raw_map: dict[str, str], allow_personal: bool = False, company_domain: str = "") -> dict[str, str]:
@@ -401,52 +339,8 @@ async def run_startup_classifier_agent(
 
 # ---------------------------------------------------------------------------
 # Sub-Agent 2: ATS & Custom Careers Fallback Sub-Agent
+# (Prompt & tool schema imported from src/prompts/ats_careers.py)
 # ---------------------------------------------------------------------------
-ATS_SYSTEM_PROMPT = """
-# ROLE
-You are a Senior ATS & Careers Infrastructure Investigator.
-
-# OBJECTIVE
-Determine with proof whether the startup:
-1. Hosts jobs on a supported public ATS (`greenhouse`, `lever`, `ashby`, `rippling`, `workable`, `smartrecruiters`, `bamboohr`, `gem`, `pinpoint`, `recruitee`, `teamtailor`), OR
-2. Posts native job listings directly on its own website (`careers_type='custom_website'`), OR
-3. Has no active hiring / careers page (`careers_type='none'`).
-
-# RULES
-- Call `search_web_ats` and `fetch_page_markdown_ats` to inspect careers URLs.
-- Before returning `ats_provider` + `ats_board_slug` with `confidence_score >= 90`, MUST call `probe_ats_board` and verify `domain_verified=True`.
-""".strip()
-
-ATS_TOOLS_SCHEMA = [
-    {
-        "type": "function",
-        "function": {
-            "name": "search_web_ats",
-            "description": "Search the web for company careers page or ATS board.",
-            "parameters": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]},
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "fetch_page_markdown_ats",
-            "description": "Fetch a candidate careers page as markdown.",
-            "parameters": {"type": "object", "properties": {"url": {"type": "string"}}, "required": ["url"]},
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "probe_ats_board",
-            "description": "Probe an ATS board and verify strict domain ownership.",
-            "parameters": {
-                "type": "object",
-                "properties": {"ats_provider": {"type": "string"}, "slug": {"type": "string"}},
-                "required": ["ats_provider", "slug"],
-            },
-        },
-    },
-]
 
 
 async def run_ats_careers_agent(
@@ -525,65 +419,8 @@ async def run_ats_careers_agent(
 
 # ---------------------------------------------------------------------------
 # Sub-Agent 3: Founders & Current CEO Intelligence
+# (Prompt & tool schema imported from src/prompts/founders_ceo.py)
 # ---------------------------------------------------------------------------
-FOUNDERS_SYSTEM_PROMPT = """
-# ROLE
-You are a Senior Executive & Founder Intelligence Researcher.
-
-# OBJECTIVE
-Return ALL co-founders AND the current CEO of the target startup in clean JSON (`FoundersOutput`), richly populated with:
-- `headline`, `location`, `bio` (clean plain text, NO raw HTML or \\r\\n artifacts)
-- `avatar_url` (prefer permanent URLs from X/GitHub returned in seed or tool results)
-- Unified `social_links`: `{linkedin, x, github, portfolio, email, substack, youtube}`
-- `past_companies` (previous employers/startups e.g. ["Google", "Stripe", "Circle Medical"])
-- `education` (universities/degrees e.g. ["MIT", "Stanford University"])
-- `is_repeat_founder` (true if they previously co-founded or were CEO/founder of another company).
-
-# MANDATORY TOOL EXECUTION RULES
-1. Inspect the seed leadership records, X profile data, and LinkedIn search snippets already provided.
-2. Whenever `past_companies`, `education`, `github`, `portfolio`, `email`, or `current_ceo` is missing:
-   - Call `search_web_people` (e.g. `"{full_name}" "{company_name}" github OR email OR portfolio OR linkedin`)
-   - Call `fetch_github_user` if you find or infer a GitHub username to extract public `email`, `avatar_url`, and `blog` portfolio!
-   - Call `fetch_team_page_markdown` on `/about` or `/team` if `/about` or `/team` hasn't been checked or email/CEO is still missing.
-3. STRICT DATA QUALITY:
-   - Strip clinical/degree suffixes from `full_name` (e.g. "Caitlin Swift, Nurse Practitioner" -> "Caitlin Swift") and merge duplicate entries for the same person!
-   - NEVER include regular non-executive engineers/support staff or section headers ("Our Leadership").
-""".strip()
-
-FOUNDERS_TOOLS_SCHEMA = [
-    {
-        "type": "function",
-        "function": {
-            "name": "search_web_people",
-            "description": "Search web (TinySearch -> Tavily -> ddgs) for founder LinkedIn, GitHub, email, portfolio, or CEO info.",
-            "parameters": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]},
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "fetch_github_user",
-            "description": "Look up a founder's GitHub profile ONLY from an explicit github.com/username URL or handle (no name search).",
-            "parameters": {"type": "object", "properties": {"handle_or_name": {"type": "string"}}, "required": ["handle_or_name"]},
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "fetch_x_profile",
-            "description": "Look up a founder's public X profile (avatar, bio, location, website, recent posts).",
-            "parameters": {"type": "object", "properties": {"handle_or_url": {"type": "string"}}, "required": ["handle_or_url"]},
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "fetch_team_page_markdown",
-            "description": "Fetch /about or /team page markdown, emails, and DOM team cards.",
-            "parameters": {"type": "object", "properties": {"path_or_url": {"type": "string"}}, "required": ["path_or_url"]},
-        },
-    },
-]
 
 
 def _normalize_role_type(title: str) -> str:

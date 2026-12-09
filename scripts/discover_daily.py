@@ -27,7 +27,7 @@ from src.agents import (
 )
 from src.ats_engine import detect_ats_deterministic, normalize_ats_jobs
 from src.config import RunTelemetry, build_litellm_router, get_settings
-from src.free_tools import FreeToolkit, clean_domain, clean_plain_text, sha256_text
+from src.tools import FreeToolkit, clean_domain, clean_plain_text, sha256_text
 from src.supabase_client import SupabaseREST, export_csvs
 
 
@@ -343,7 +343,6 @@ async def run_discovery(
                 r for r in all_yc
                 if clean_domain(r.get("website"))
                 and clean_domain(r.get("website")) not in existing_domains
-                and r.get("status") not in ("Inactive", "Dead", "Acquired")
                 and (not hiring_only or bool(r.get("isHiring")))
             ]
             if sort_by == "hiring_newest":

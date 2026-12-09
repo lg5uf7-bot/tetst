@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from src.agents import LLMExecutionError, run_founders_ceo_agent, run_startup_classifier_agent
 from src.ats_engine import fetch_board_jobs_safe, normalize_ats_jobs
 from src.config import RunTelemetry, get_settings
-from src.free_tools import FreeToolkit, sha256_text
+from src.tools import FreeToolkit, sha256_text
 from src.supabase_client import SupabaseREST, utc_now_iso
 
 
@@ -147,8 +147,8 @@ async def refresh_stale_startups(db: SupabaseREST, toolkit: FreeToolkit, limit: 
         # Changed or missing CEO -> run only the needed sub-agent(s)
         try:
             if new_hash != s.get("content_hash"):
-                gh_cand = (s.get("github_url") or "").rstrip("/").split("/")[-1] or domain.split(".")[0]
-                gh_data = await toolkit.fetch_github_org(gh_cand, domain)
+                gh_cand = (s.get("github_url") or "").rstrip("/").split("/")[-1]
+                gh_data = await toolkit.fetch_github_org(gh_cand, domain) if gh_cand else {}
                 cls, _ = await run_startup_classifier_agent(toolkit, s, home, gh_data)
                 db.patch(
                     "startups",

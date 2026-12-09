@@ -1,0 +1,137 @@
+"""Modular FreeToolkit package combining YC, website, search, X, GitHub, and Wikipedia tools."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from .base import (
+    BAD_EMAIL_DOMAINS,
+    BAD_EMAIL_PREFIXES,
+    CREDENTIAL_SUFFIX_RE,
+    EMAIL_RE,
+    ROLE_WORDS_RE,
+    TESTIMONIAL_PHRASES,
+    FreeToolkitBase,
+    classify_social_url,
+    clean_domain,
+    clean_person_name,
+    clean_plain_text,
+    sha256_text,
+)
+from .github import GitHubMixin
+from .search import SearchMixin
+from .website import WebsiteMixin
+from .wikipedia import WikipediaMixin
+from .x_profile import XProfileMixin
+from .yc import YC_OSS_ALL_URL, YCMixin
+
+
+class FreeToolkit(
+    YCMixin,
+    WebsiteMixin,
+    SearchMixin,
+    XProfileMixin,
+    GitHubMixin,
+    WikipediaMixin,
+    FreeToolkitBase,
+):
+    """Unified, free-first async toolkit aggregating all modular enrichment mixins."""
+
+    async def enrich_founders_free(
+        self, seed_people: list[dict[str, Any]], domain: str, company_name: str
+    ) -> list[str]:
+        """Hydrate founder avatar_url, headline, location, portfolio, email, and LinkedIn snippets for $0."""
+        used: list[str] = []
+        for p in seed_people[:4]:
+            smap = p.setdefault("social_links", {})
+            x_url = p.get("twitter_url") or smap.get("x", "")
+            if x_url:
+                xp = await self.fetch_x_profile(x_url)
+                if xp:
+                    if not p.get("avatar_url") and xp.get("avatar_url"):
+                        p["avatar_url"] = xp["avatar_url"]
+                    if not p.get("location") and xp.get("location"):
+                        p["location"] = xp["location"]
+                    if not p.get("headline") and xp.get("bio"):
+                        p["headline"] = xp["bio"][:220]
+                    if xp.get("website"):
+                        c = classify_social_url(xp["website"], allow_personal=True)
+                        if c:
+                            smap.setdefault(c[0], c[1])
+                        elif str(xp["website"]).startswith("http") and clean_domain(xp["website"]) != domain:
+                            smap.setdefault("portfolio", xp["website"])
+                    if xp.get("recent_posts"):
+                        p["x_recent_posts"] = xp["recent_posts"]
+                    if xp.get("source") and xp["source"] not in used:
+                        used.append(xp["source"])
+
+            gh_url = smap.get("github", "")
+            if gh_url:
+                gh = await self.fetch_github_user(gh_url)
+                if gh:
+                    if not p.get("avatar_url") and gh.get("avatar_url"):
+                        p["avatar_url"] = gh["avatar_url"]
+                    if gh.get("email"):
+                        smap.setdefault("email", gh["email"])
+                    if gh.get("blog"):
+                        c = classify_social_url(gh["blog"], allow_personal=True)
+                        if c:
+                            smap.setdefault(c[0], c[1])
+                        elif str(gh["blog"]).startswith("http") and clean_domain(gh["blog"]) != domain:
+                            smap.setdefault("portfolio", gh["blog"])
+                    if "github_user" not in used:
+                        used.append("github_user")
+
+            li_url = p.get("linkedin_url") or smap.get("linkedin", "")
+            li_slug = li_url.rstrip("/").split("/")[-1] if "/in/" in li_url else ""
+            if li_slug or p.get("full_name"):
+                q = (
+                    f"site:linkedin.com/in/{li_slug}"
+                    if li_slug
+                    else f'site:linkedin.com/in/ "{p.get("full_name")}" "{company_name}"'
+                )
+                hits = await self.web_search_waterfall(q, num=3)
+                if hits:
+                    p["linkedin_search_snippets"] = [f"{h['title']} — {h['snippet']}" for h in hits[:2]]
+                    if not li_url and "/in/" in (hits[0].get("url") or ""):
+                        c = classify_social_url(hits[0]["url"], allow_personal=True)
+                        if c:
+                            smap.setdefault("linkedin", c[1])
+                            p["linkedin_url"] = c[1]
+                    if "tinysearch_linkedin" not in used:
+                        used.append("tinysearch_linkedin")
+
+            if not p.get("avatar_url"):
+                xh = (smap.get("x") or "").rstrip("/").split("/")[-1].lstrip("@")
+                if xh:
+                    p["avatar_url"] = f"https://unavatar.io/x/{xh}"
+                elif p.get("yc_avatar_url"):
+                    p["avatar_url"] = p["yc_avatar_url"]
+                    if "yc_avatar" not in used:
+                        used.append("yc_avatar")
+
+        return used
+
+
+__all__ = [
+    "BAD_EMAIL_DOMAINS",
+    "BAD_EMAIL_PREFIXES",
+    "CREDENTIAL_SUFFIX_RE",
+    "EMAIL_RE",
+    "FreeToolkit",
+    "FreeToolkitBase",
+    "GitHubMixin",
+    "ROLE_WORDS_RE",
+    "SearchMixin",
+    "TESTIMONIAL_PHRASES",
+    "WebsiteMixin",
+    "WikipediaMixin",
+    "XProfileMixin",
+    "YCMixin",
+    "YC_OSS_ALL_URL",
+    "classify_social_url",
+    "clean_domain",
+    "clean_person_name",
+    "clean_plain_text",
+    "sha256_text",
+]

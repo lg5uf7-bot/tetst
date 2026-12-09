@@ -14,7 +14,7 @@ from ats_scrapers.scrapers import ScraperRegistry, get_scraper
 from flashtext import KeywordProcessor
 from rapidfuzz import fuzz
 
-from .free_tools import FreeToolkit, clean_plain_text
+from .tools import FreeToolkit, clean_plain_text
 
 ATS_EMBED_PATTERNS = [
     ("ashby", re.compile(r"(?:jobs\.ashbyhq\.com|api\.ashbyhq\.com/posting-api/job-board)/([A-Za-z0-9_.-]+)", re.I)),
