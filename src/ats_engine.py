@@ -34,7 +34,7 @@ TEST_TITLE_RE = re.compile(r"^(?:\[?test\]?(?:\s*[-–:]\s*.*)?|dummy\s+role|sam
 
 ROLE_RULES = [
     ("product", re.compile(r"\b(product manager|product lead|group pm|head of product|vp (?:of )?product|product owner|technical pm)\b", re.I)),
-    ("ml_ai", re.compile(r"\b(ai engineer|ml engineer|machine learning|research scientist|research engineer|applied ai|nlp|deep learning|computer vision|ai researcher)\b", re.I)),
+    ("ml_ai", re.compile(r"\b(ai engineer|ml engineer|machine learning|research scientist|research engineer|applied ai|nlp|deep learning|computer vision|ai researcher|robot learning)\b", re.I)),
     ("security", re.compile(r"\b(security|infosec|appsec|secops|devsecops|trust & safety|penetration)\b", re.I)),
     ("data", re.compile(r"\b(data engineer|analytics engineer|data scientist|business intelligence|etl|data platform)\b", re.I)),
     ("infrastructure", re.compile(r"\b(sre|site reliability|devops|infrastructure|platform engineer|cloud engineer|kubernetes|distributed systems)\b", re.I)),
@@ -72,7 +72,7 @@ for _sk in SKILLS_CS:
 
 EQUITY_RE = re.compile(r"\b(equity|stock options?|rsu|ownership stake|meaningful equity|competitive equity)\b", re.I)
 SALARY_TEXT_RE = re.compile(
-    r"(\$|USD|EUR|GBP|CAD)\s?(\d{2,3}(?:,\d{3})|\d{2,3}k)\s*(?:USD|EUR|GBP|CAD)?\s*(?:(?:[-–—]|to|and)\s*(?:\$|USD|EUR|GBP|CAD)?\s?(\d{2,3}(?:,\d{3})|\d{2,3}k)\s*(?:USD|EUR|GBP|CAD)?)?",
+    r"(\$|€|£|USD|EUR|GBP|CAD)\s?(\d{2,3}(?:,\d{3})|\d{2,3}k)\s*(?:USD|EUR|GBP|CAD)?\s*(?:(?:[-–—]|to|and)\s*(?:\$|€|£|USD|EUR|GBP|CAD)?\s?(\d{2,3}(?:,\d{3})|\d{2,3}k)\s*(?:USD|EUR|GBP|CAD)?)?",
     re.I,
 )
 
@@ -94,7 +94,7 @@ def extract_salary_from_text(desc: str) -> tuple[int | None, int | None, str | N
     if not m:
         return None, None, None, ""
     cur_raw = (m.group(1) or "$").upper()
-    cur = "USD" if cur_raw == "$" else cur_raw
+    cur = {"$": "USD", "€": "EUR", "£": "GBP"}.get(cur_raw, cur_raw)
     lo = _parse_money(m.group(2))
     hi = _parse_money(m.group(3)) or lo
     if lo is None:
@@ -106,12 +106,12 @@ def infer_country_from_location(loc: str) -> str:
     l = (loc or "").lower()
     if not l:
         return ""
-    if re.search(r"\b(united states|usa|u\.s\.|san francisco|new york|nyc|seattle|austin|boston|los angeles|chicago|denver|atlanta|california|texas|massachusetts|washington|ca|ny|tx|wa|ma|il|co)\b", l):
+    if re.search(r"\b(canada|toronto|vancouver|montreal|ottawa|waterloo|calgary|ontario|quebec|british columbia)\b", l):
+        return "CA"
+    if re.search(r"\b(united states|usa|u\.s\.|san francisco|new york|nyc|seattle|austin|boston|los angeles|chicago|denver|atlanta|california|texas|massachusetts|washington)\b", l):
         return "US"
     if re.search(r"\b(united kingdom|uk|london|manchester|edinburgh|england|scotland)\b", l):
         return "GB"
-    if re.search(r"\b(canada|toronto|vancouver|montreal|ottawa|waterloo)\b", l):
-        return "CA"
     if re.search(r"\b(germany|berlin|munich|hamburg|frankfurt)\b", l):
         return "DE"
     if re.search(r"\b(france|paris|lyon)\b", l):
@@ -122,6 +122,8 @@ def infer_country_from_location(loc: str) -> str:
         for code, pat in [("SG", "singapore"), ("AU", "australia|sydney|melbourne"), ("IE", "ireland|dublin"), ("NL", "netherlands|amsterdam"), ("ES", "spain|madrid|barcelona"), ("SE", "sweden|stockholm"), ("PL", "poland|warsaw"), ("BR", "brazil"), ("MX", "mexico"), ("JP", "japan|tokyo")]:
             if re.search(pat, l):
                 return code
+    if re.search(r",\s*(ca|ny|tx|wa|ma|il|co)\b", l) or re.search(r"\b(ca|ny|tx|wa|ma|il|co)\b", l):
+        return "US"
     return ""
 
 
@@ -157,33 +159,52 @@ def infer_seniority(title: str) -> str:
 
 
 def _jobs_match_domain(jobs: list[Any], domain: str, company_name: str) -> bool:
-    """Strict domain proof: rejects collisions like tryrender.ai stealing render.com's Ashby board."""
+    """Strict domain proof: rejects collisions like tryrender.ai->render.com and origin.bio->origin.bamboohr.com."""
     dom_low = domain.lower().strip()
     dom_base = dom_low.split(".")[0]
     name_low = re.sub(r"\s+", " ", company_name.lower().strip())
-    blob = " ".join(
-        f"{j.url} {j.apply_url} {j.company} {clean_plain_text((j.description or '')[:2000])}" for j in jobs[:6]
+    # Exclude ATS board URL host/slug when testing job text so slug itself never self-proves ownership
+    text_blob = " ".join(
+        f"{j.company} {clean_plain_text((j.description or '')[:2000])}" for j in jobs[:6]
     ).lower()
+    url_blob = " ".join(f"{j.url} {j.apply_url}" for j in jobs[:6]).lower()
+    full_blob = f"{url_blob} {text_blob}"
 
-    if dom_low in blob or f"@{dom_low}" in blob:
+    if dom_low in full_blob or f"@{dom_low}" in full_blob:
         return True
 
-    # Check if job text explicitly claims a DIFFERENT company website/email domain (e.g. render.com vs tryrender.ai)
-    alt_domains = set(re.findall(r"@([a-z0-9.-]+\.[a-z]{2,})", blob))
+    # Check if job text explicitly claims a DIFFERENT company website/email domain
+    alt_domains = set(re.findall(r"@([a-z0-9.-]+\.[a-z]{2,})", full_blob))
     for alt in alt_domains:
-        if alt != dom_low and dom_base not in alt and not alt.endswith(("ashbyhq.com", "greenhouse.io", "lever.co", "gmail.com")):
+        if alt != dom_low and dom_base not in alt and not alt.endswith(("ashbyhq.com", "greenhouse.io", "lever.co", "bamboohr.com", "gmail.com")):
             return False
 
-    # If domain base doesn't match company name (e.g. tryrender.ai vs "Render"), REQUIRE exact domain in blob
-    if dom_base != re.sub(r"[^a-z0-9]", "", name_low):
+    name_clean = re.sub(r"[^a-z0-9]", "", name_low)
+    core_name = re.sub(r"\s+(?:ai|io|hq|inc|llc|labs|tech|co|app)\.?$", "", name_low).strip()
+    core_clean = re.sub(r"[^a-z0-9]", "", core_name)
+    name_hits = len(re.findall(rf"\b{re.escape(core_name or name_low)}\b", text_blob)) if (core_name or name_low) else 0
+    comp_match = any(fuzz.token_sort_ratio(name_low, (j.company or "").lower()) >= 90 for j in jobs[:5])
+
+    # Distinctive prefixed/suffixed domain slug (e.g. runtrellis.com -> slug 'runtrellis', getprescience.com)
+    if (
+        len(dom_base) >= 9
+        and core_clean
+        and len(core_clean) >= 5
+        and (dom_base.startswith(core_clean) or dom_base.endswith(core_clean))
+        and any(dom_base in str(j.url).lower() for j in jobs[:5])
+        and name_hits >= 1
+    ):
+        return True
+
+    # Single-word / short names (<=7 chars like "origin", "render", "autumn", "sherpa") MUST show exact domain in job text/URLs
+    if len(dom_base) <= 7 or (dom_base != name_clean and dom_base != core_clean):
         return False
 
-    if len(name_low) < 6 or len(dom_base) < 6:
-        return False
+    # 8-char names (e.g. "pointone") require repeated company name mentions + company header match
+    if len(dom_base) == 8:
+        return name_hits >= 2 and comp_match
 
-    name_exact = bool(re.search(rf"\b{re.escape(name_low)}\b", blob))
-    comp_match = any(fuzz.token_sort_ratio(name_low, (j.company or "").lower()) >= 92 for j in jobs[:5])
-    return name_exact and comp_match
+    return name_hits >= 1 and comp_match
 
 
 async def fetch_board_jobs_safe(ats_type: str, slug: str) -> list[Any]:
@@ -191,7 +212,7 @@ async def fetch_board_jobs_safe(ats_type: str, slug: str) -> list[Any]:
         if not ScraperRegistry.has_scraper(ats_type):
             return []
         scraper = get_scraper(ats_type, slug)
-        return await asyncio.wait_for(scraper.afetch(), timeout=25.0)
+        return await asyncio.wait_for(scraper.afetch(), timeout=10.0)
     except Exception:
         return []
 
@@ -301,6 +322,7 @@ async def detect_ats_deterministic(
     company_name: str,
     careers_urls: list[str],
     homepage_html: str = "",
+    skip_path_probes: bool = False,
 ) -> dict[str, Any]:
     """
     Tier 1: Check homepage/careers URLs directly + get_scraper_for_url() -> confidence 100.
@@ -308,7 +330,7 @@ async def detect_ats_deterministic(
     Tier 3: Check if company posts native jobs on its own website -> careers_type='custom_website'.
     """
     direct_candidates: list[tuple[str, str, str]] = []
-    scan_urls = list(
+    scan_urls = [] if skip_path_probes else list(
         dict.fromkeys(
             careers_urls
             + [
@@ -327,10 +349,11 @@ async def detect_ats_deterministic(
             if sl and sl not in BAD_SLUGS and len(sl) >= 2:
                 direct_candidates.append((prov, sl, f"homepage_embed:{domain}"))
 
+    non_ats_urls: list[str] = []
     for cu in scan_urls[:6]:
         try:
             scr = get_scraper_for_url(cu)
-            jobs = await asyncio.wait_for(scr.afetch(), timeout=20.0)
+            jobs = await asyncio.wait_for(scr.afetch(), timeout=12.0)
             if jobs:
                 slug_m = re.search(r"/([A-Za-z0-9_.-]+)/?(?:\?|$)", cu)
                 sl = slug_m.group(1).lower() if slug_m else domain.split(".")[0]
@@ -346,38 +369,43 @@ async def detect_ats_deterministic(
                     "emails": extra_emails,
                 }
         except ScraperError:
-            pass
+            non_ats_urls.append(cu)
         except Exception:
-            pass
+            non_ats_urls.append(cu)
 
-        page = await toolkit.fetch_site_local(cu)
-        if page.get("ok"):
-            fetched_careers.append(page)
-            for em in page.get("emails") or []:
-                if em not in extra_emails:
-                    extra_emails.append(em)
-            blob = page.get("url", "") + "\n" + page.get("raw_html_head", "")
-            for prov, pat in ATS_EMBED_PATTERNS:
-                for m in pat.finditer(blob):
-                    sl = m.group(1).strip("/").lower()
-                    if sl and sl not in BAD_SLUGS and len(sl) >= 2:
-                        direct_candidates.append((prov, sl, f"careers_page:{page.get('url')}"))
+    if non_ats_urls:
+        pages = await asyncio.gather(*(toolkit.fetch_site_local(cu) for cu in non_ats_urls))
+        for page in pages:
+            if page.get("ok"):
+                fetched_careers.append(page)
+                for em in page.get("emails") or []:
+                    if em not in extra_emails:
+                        extra_emails.append(em)
+                blob = page.get("url", "") + "\n" + page.get("raw_html_head", "")
+                for prov, pat in ATS_EMBED_PATTERNS:
+                    for m in pat.finditer(blob):
+                        sl = m.group(1).strip("/").lower()
+                        if sl and sl not in BAD_SLUGS and len(sl) >= 2:
+                            direct_candidates.append((prov, sl, f"careers_page:{page.get('url')}"))
 
-    for prov, sl, ev in dict.fromkeys(direct_candidates):
-        jobs = await fetch_board_jobs_safe(prov, sl)
-        if jobs:
-            return {
-                "status": "verified",
-                "ats_provider": prov,
-                "ats_board_slug": sl,
-                "confidence_score": 100,
-                "careers_type": "ats",
-                "careers_url": ev.split(":", 1)[-1],
-                "evidence": ev,
-                "jobs": jobs,
-            }
+    unique_direct = list(dict.fromkeys(direct_candidates))
+    if unique_direct:
+        direct_results = await asyncio.gather(*(fetch_board_jobs_safe(prov, sl) for prov, sl, _ in unique_direct))
+        for (prov, sl, ev), jobs in zip(unique_direct, direct_results):
+            if jobs:
+                return {
+                    "status": "verified",
+                    "ats_provider": prov,
+                    "ats_board_slug": sl,
+                    "confidence_score": 100,
+                    "careers_type": "ats",
+                    "careers_url": ev.split(":", 1)[-1],
+                    "evidence": ev,
+                    "jobs": jobs,
+                    "emails": extra_emails,
+                }
 
-    # --- Tier 2: Strict find_company() + Controlled Slug Probe ---
+    # --- Tier 2: Strict find_company() + Controlled Slug Probe (parallelized) ---
     probe_list: list[tuple[str, str, str]] = []
     try:
         df = find_company(company_name)
@@ -396,9 +424,18 @@ async def detect_ats_deterministic(
             if sl and len(sl) >= 2:
                 probe_list.append((prov, sl, f"slug_probe:{prov}:{sl}"))
 
+    # Deduplicate by (prov, sl) so we don't fetch same board twice
+    dedup_probes: list[tuple[str, str, str]] = []
+    seen_ps: set[tuple[str, str]] = set()
+    for prov, sl, ev in probe_list:
+        key = (prov.lower(), sl.lower())
+        if key not in seen_ps:
+            seen_ps.add(key)
+            dedup_probes.append((prov, sl, ev))
+
     review_candidate: dict[str, Any] | None = None
-    for prov, sl, ev in dict.fromkeys(probe_list):
-        jobs = await fetch_board_jobs_safe(prov, sl)
+    probe_results = await asyncio.gather(*(fetch_board_jobs_safe(prov, sl) for prov, sl, _ in dedup_probes))
+    for (prov, sl, ev), jobs in zip(dedup_probes, probe_results):
         if not jobs:
             continue
         if _jobs_match_domain(jobs, domain, company_name):
@@ -411,6 +448,7 @@ async def detect_ats_deterministic(
                 "careers_url": str(jobs[0].url),
                 "evidence": f"domain_verified:{ev}",
                 "jobs": jobs,
+                "emails": extra_emails,
             }
         elif review_candidate is None:
             review_candidate = {
@@ -424,11 +462,33 @@ async def detect_ats_deterministic(
                 "status": "pending",
             }
 
-    # --- Tier 3: Custom Website Careers Check ---
+    # --- Tier 3: Custom Website Careers Check & External Job Boards (e.g. Dover) ---
+    ext_candidates = list(scan_urls) + [cp.get("url", "") for cp in fetched_careers]
+    for cu in ext_candidates:
+        cul = cu.lower()
+        if any(ext in cul for ext in ("jobs.dover.com/", "app.dover.com/jobs/", "workatastartup.com/")):
+            return {
+                "status": "custom_website",
+                "ats_provider": None,
+                "ats_board_slug": None,
+                "confidence_score": 0,
+                "careers_type": "custom_website",
+                "careers_url": cu.split("?")[0],
+                "custom_careers_evidence": f"Found external job board at {cu.split('?')[0]} (unsupported by ats-scrapers).",
+                "review_candidate": review_candidate,
+                "jobs": [],
+                "emails": extra_emails,
+            }
+
+    def _not_social_or_yc(u: str) -> bool:
+        ul = (u or "").lower()
+        return bool(u) and not any(b in ul for b in ("ycombinator.com", "linkedin.com", "x.com", "twitter.com", "github.com"))
+
     for cp in fetched_careers:
-        cu = (cp.get("url") or "").lower()
+        raw_cu = cp.get("url", "")
+        cu = raw_cu.lower()
         md = (cp.get("markdown") or "").lower()
-        if any(p in cu for p in ("/career", "/jobs", "/hiring", "/recruit", "recruitment", "jobs.", "careers.")) and any(
+        if _not_social_or_yc(raw_cu) and any(p in cu for p in ("/career", "/jobs", "/hiring", "/recruit", "recruitment", "jobs.", "careers.")) and any(
             k in md
             for k in (
                 "open positions", "open roles", "current openings", "apply now",
@@ -441,8 +501,8 @@ async def detect_ats_deterministic(
                 "ats_board_slug": None,
                 "confidence_score": 0,
                 "careers_type": "custom_website",
-                "careers_url": cp.get("url", ""),
-                "custom_careers_evidence": f"Found native careers page at {cp.get('url')} with open-roles phrasing.",
+                "careers_url": raw_cu,
+                "custom_careers_evidence": f"Found native careers page at {raw_cu} with open-roles phrasing.",
                 "review_candidate": review_candidate,
                 "jobs": [],
                 "emails": extra_emails,
@@ -455,7 +515,7 @@ async def detect_ats_deterministic(
         "confidence_score": 0,
         "careers_type": "none",
         "careers_url": next(
-            (cp.get("url", "") for cp in fetched_careers if any(k in (cp.get("url") or "").lower() for k in ("/career", "/jobs", "/hiring", "/recruit"))),
+            (cp.get("url", "") for cp in fetched_careers if _not_social_or_yc(cp.get("url", "")) and any(k in (cp.get("url") or "").lower() for k in ("/career", "/jobs", "/hiring", "/recruit"))),
             "",
         ),
         "custom_careers_evidence": "",

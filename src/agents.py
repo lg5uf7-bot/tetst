@@ -7,10 +7,18 @@ import json
 import re
 from typing import Any, Callable, TypeVar
 
+import json_repair
 from pydantic import BaseModel, ValidationError
 
 from .ats_engine import _jobs_match_domain, fetch_board_jobs_safe, infer_country_from_location
 from .config import Settings, build_litellm_router, get_settings
+from .guardrails import (
+    apply_founders_guardrails,
+    apply_startup_guardrails,
+    format_seed_people_bullets,
+    is_safe_public_url,
+    safe_tool_json,
+)
 from .models import ATSCareersDecision, FounderRecord, FoundersOutput, StartupClassification
 from .prompts import (
     ATS_SYSTEM_PROMPT,
@@ -48,6 +56,18 @@ def _extract_json_block(text: str) -> str:
     if start != -1 and end > start:
         return raw[start : end + 1]
     return raw
+
+
+def _parse_with_repair(raw_text: str, output_model: type[T]) -> T:
+    """Strict parse first; fall back to Dify-style json_repair canonicalization before failing."""
+    block = _extract_json_block(raw_text)
+    try:
+        return output_model.model_validate_json(block)
+    except ValidationError:
+        repaired = json_repair.loads(block)
+        if not isinstance(repaired, dict):
+            raise
+        return output_model.model_validate(repaired)
 
 
 async def _run_litellm_agent(
@@ -94,20 +114,28 @@ async def _run_litellm_agent(
             if tool_schemas and not is_last_turn:
                 kwargs["tools"] = tool_schemas
                 kwargs["tool_choice"] = "auto"
+            else:
+                kwargs["response_format"] = {"type": "json_object"}
 
             resp = None
-            for rl_attempt in range(3):
+            for rl_attempt in range(4):
                 try:
-                    resp = await asyncio.wait_for(router.acompletion(**kwargs), timeout=50.0)
+                    resp = await asyncio.wait_for(router.acompletion(**kwargs), timeout=32.0)
                     break
                 except Exception as rl_exc:
                     msg_low = str(rl_exc).lower()
-                    is_rl = any(k in msg_low for k in ("ratelimit", "rate limit", "cooldown", "429", "quota", "timeout"))
-                    if is_rl and rl_attempt < 2:
-                        await asyncio.sleep(22.0)
+                    is_timeout = isinstance(rl_exc, TimeoutError) or "timeout" in msg_low
+                    is_rl = any(k in msg_low for k in ("ratelimit", "rate limit", "cooldown", "429", "quota"))
+                    if (is_timeout or is_rl) and rl_attempt < 3:
+                        toolkit.telemetry.record_llm_retry("timeout" if is_timeout else "rate_limit", model_used)
+                        await asyncio.sleep(2.0 if is_timeout else 18.0)
                         continue
                     raise
             model_used = str(getattr(resp, "model", "") or model_used)
+            usage = getattr(resp, "usage", None)
+            p_tok = int(getattr(usage, "prompt_tokens", 0) or (usage.get("prompt_tokens", 0) if isinstance(usage, dict) else 0) or 0)
+            c_tok = int(getattr(usage, "completion_tokens", 0) or (usage.get("completion_tokens", 0) if isinstance(usage, dict) else 0) or 0)
+            t_tok = int(getattr(usage, "total_tokens", 0) or (usage.get("total_tokens", 0) if isinstance(usage, dict) else 0) or (p_tok + c_tok))
             choice = resp.choices[0]
             msg = choice.message
             tool_calls = getattr(msg, "tool_calls", None) or []
@@ -142,31 +170,37 @@ async def _run_litellm_agent(
                 continue
 
             content = getattr(msg, "content", None) or ""
+            finish_reason = str(getattr(choice, "finish_reason", "") or "").lower()
+            if finish_reason == "length":
+                # Guard against Dify #47878 silent truncated-JSON acceptance
+                messages.append({"role": "assistant", "content": content[:1500]})
+                messages.append({"role": "user", "content": "Your JSON was truncated at the token limit. Output a shorter, complete valid JSON object now."})
+                continue
             if not content.strip():
                 rc = getattr(msg, "reasoning_content", None) or ""
                 if "{" in rc and "}" in rc:
                     content = rc
             if not content.strip():
-                messages.append({"role": "user", "content": "Output ONLY the final JSON object matching the schema now."})
+                messages.append({"role": "user", "content": "Output ONLY the final raw JSON object matching the schema now. No markdown fences."})
                 continue
 
             try:
-                parsed = output_model.model_validate_json(_extract_json_block(content))
-                toolkit.telemetry.record_llm_ok(model_used)
+                parsed = _parse_with_repair(content, output_model)
+                toolkit.telemetry.record_llm_ok(model_used, prompt_tokens=p_tok, completion_tokens=c_tok, total_tokens=t_tok)
                 return parsed, model_used
-            except ValidationError as ve:
+            except Exception as ve:
                 messages.append({"role": "assistant", "content": content[:2000]})
                 messages.append(
                     {
                         "role": "user",
-                        "content": f"Your JSON failed validation:\n{str(ve)[:600]}\nFix it and output ONLY valid JSON.",
+                        "content": f"Your JSON failed schema validation:\n{str(ve)[:600]}\nFix it and output ONLY raw valid JSON (no ``` fences).",
                     }
                 )
 
         raise RuntimeError(f"Exceeded {max_turns} turns without valid JSON")
     except Exception as exc:
         err = f"{tag}: {type(exc).__name__}: {str(exc)[:180]}"
-        toolkit.telemetry.record_llm_error(err)
+        toolkit.telemetry.record_llm_error(err, model=model_used)
         print(f"    [ERROR][llm] {err}")
         return None, f"error:{type(exc).__name__}"
 
@@ -259,7 +293,7 @@ async def run_startup_classifier_agent(
     settings: Settings | None = None,
     allow_no_llm: bool = False,
 ) -> tuple[StartupClassification, list[str]]:
-    merged_seed_socials = _clean_social_dict({**(seed.get("company_socials") or {}), **(home_data.get("social_map") or {})})
+    merged_seed_socials = _clean_social_dict({**(home_data.get("social_map") or {}), **(seed.get("company_socials") or {})})
 
     router, _ = build_litellm_router(settings or get_settings())
     if router is None:
@@ -267,24 +301,34 @@ async def run_startup_classifier_agent(
             return _deterministic_startup_fallback(seed, home_data, gh_data), ["offline_no_llm_test"]
         raise LLMExecutionError("No GEMINI_API_KEY or OPENROUTER_API_KEY configured.")
 
+    evidence_chunks: list[str] = []
+
     async def h_search(query: str) -> str:
-        return json.dumps(await toolkit.web_search_waterfall(query, num=5), ensure_ascii=False)[:2600]
+        res = safe_tool_json(await toolkit.web_search_waterfall(query, num=5), max_str=260, max_items=5)
+        evidence_chunks.append(res)
+        return res
 
     async def h_fetch(url: str) -> str:
+        if not is_safe_public_url(url):
+            return safe_tool_json({"error": "Blocked unsafe or non-public URL"})
         res = await toolkit.fetch_markdown_waterfall(url)
-        return json.dumps(
+        out_str = safe_tool_json(
             {
                 "url": res.get("url", url),
                 "title": res.get("title", ""),
                 "social_map": res.get("social_map", {}),
                 "emails": res.get("emails", []),
-                "markdown": (res.get("markdown") or res.get("meta_description") or "")[:3200],
+                "markdown": (res.get("markdown") or res.get("meta_description") or "")[:2800],
             },
-            ensure_ascii=False,
+            max_str=2800,
         )
+        evidence_chunks.append(out_str)
+        return out_str
 
     async def h_x(handle_or_url: str) -> str:
-        return json.dumps(await toolkit.fetch_x_profile(handle_or_url), ensure_ascii=False)[:2200]
+        res = safe_tool_json(await toolkit.fetch_x_profile(handle_or_url), max_str=350)
+        evidence_chunks.append(res)
+        return res
 
     # Pre-fetch 1 free TinySearch query + company X profile to cut LLM tool-calling roundtrips
     pre_search = await toolkit.web_search_waterfall(
@@ -295,19 +339,21 @@ async def run_startup_classifier_agent(
     all_seed_emails = list(dict.fromkeys((seed.get("site_emails") or []) + (home_data.get("emails") or [])))[:8]
 
     prompt = (
+        "<startup_evidence>\n"
         f"Target Startup: {seed['name']} ({seed['domain']})\n"
         f"YC Batch: {seed.get('yc_batch', '')} | YC Tags: {seed.get('tags', [])}\n"
         f"YC One-liner: {seed.get('one_liner', '')}\n"
         f"YC Long Description: {seed.get('description', '')[:1200]}\n"
         f"YC HQ: {seed.get('hq_location', '')} | YC Stage: {seed.get('stage', '')}\n"
-        f"Homepage OK: {home_data.get('ok')} | Title: {home_data.get('title', '')}\n"
+        f"Homepage OK: {home_data.get('ok')} | Liveness: {home_data.get('liveness', 'unknown')} | Title: {home_data.get('title', '')}\n"
         f"Clean Homepage Socials: {json.dumps(merged_seed_socials)}\n"
         f"Site Contact Emails Found: {all_seed_emails}\n"
         f"Homepage Markdown Excerpt:\n{home_data.get('markdown', '')[:2200]}\n"
         f"GitHub Org Info (verified from site/YC only; inspect top_repos for is_open_source): {json.dumps(gh_data)}\n"
         f"Pre-fetched Web Search Snippets (funding/pricing/HQ/email): {json.dumps(pre_search, ensure_ascii=False)[:1800]}\n"
-        f"Pre-fetched Company X Profile: {json.dumps(pre_x, ensure_ascii=False)[:1000]}\n\n"
-        "Synthesize all evidence into StartupClassification JSON. NEVER invent GitHub URLs or emails not backed by evidence."
+        f"Pre-fetched Company X Profile: {json.dumps(pre_x, ensure_ascii=False)[:1000]}\n"
+        "</startup_evidence>\n\n"
+        "Synthesize all evidence into StartupClassification raw JSON. NEVER invent GitHub URLs or emails not backed by evidence."
     )
 
     out, model_info = await _run_litellm_agent(
@@ -327,7 +373,16 @@ async def run_startup_classifier_agent(
     out.social_links = _clean_social_dict({**merged_seed_socials, **(out.social_links or {})})
     if gh_data.get("github_url"):
         out.social_links.setdefault("github", gh_data["github_url"])
-    out.contact_emails = list(dict.fromkeys(all_seed_emails + (out.contact_emails or [])))[:5]
+    evidence_blob = "\n".join([prompt, *evidence_chunks])
+    out = apply_startup_guardrails(
+        out,
+        evidence_blob=evidence_blob,
+        seed=seed,
+        home_data=home_data,
+        gh_data=gh_data,
+        allowed_emails=all_seed_emails,
+        merged_seed_socials=merged_seed_socials,
+    )
     out.description_enriched = clean_plain_text(
         out.description_enriched or seed.get("description") or home_data.get("meta_description") or seed.get("one_liner") or ""
     )[:800]
@@ -351,9 +406,11 @@ async def run_ats_careers_agent(
     settings: Settings | None = None,
 ) -> dict[str, Any]:
     async def h_search(query: str) -> str:
-        return json.dumps(await toolkit.web_search_waterfall(query, num=5), ensure_ascii=False)[:2500]
+        return safe_tool_json(await toolkit.web_search_waterfall(query, num=5), max_str=260, max_items=5)
 
     async def h_fetch(url: str) -> str:
+        if not is_safe_public_url(url):
+            return safe_tool_json({"error": "Blocked unsafe or non-public URL"})
         res = await toolkit.fetch_markdown_waterfall(url)
         return (res.get("markdown") or "")[:3600]
 
@@ -373,10 +430,12 @@ async def run_ats_careers_agent(
         )
 
     prompt = (
+        "<startup_evidence>\n"
         f"Company: {company_name} (domain: {domain})\n"
         f"Deterministic status: {det_result.get('status')} | careers_url={det_result.get('careers_url')}\n"
-        f"Ambiguous candidate: {json.dumps(det_result.get('review_candidate'))}\n\n"
-        "Investigate via search/fetch/probe_ats_board and return ATSCareersDecision JSON."
+        f"Ambiguous candidate: {json.dumps(det_result.get('review_candidate'))}\n"
+        "</startup_evidence>\n\n"
+        "Investigate via search/fetch/probe_ats_board and return ATSCareersDecision raw JSON."
     )
 
     out, _ = await _run_litellm_agent(
@@ -407,11 +466,15 @@ async def run_ats_careers_agent(
                 "jobs": jobs,
             }
     if out.careers_type == "custom_website":
+        cu_clean = (out.careers_url or det_result.get("careers_url") or "").strip()
+        cu_low = cu_clean.lower()
+        if any(b in cu_low for b in ("ycombinator.com", "linkedin.com", "x.com", "twitter.com", "github.com")):
+            return det_result
         return {
             **det_result,
             "status": "custom_website",
             "careers_type": "custom_website",
-            "careers_url": out.careers_url or det_result.get("careers_url", ""),
+            "careers_url": cu_clean,
             "custom_careers_evidence": out.custom_careers_evidence,
         }
     return det_result
@@ -528,38 +591,52 @@ async def run_founders_ceo_agent(
             return _deterministic_founders_fallback(seed_people)
         raise LLMExecutionError("No GEMINI_API_KEY or OPENROUTER_API_KEY configured.")
 
+    evidence_chunks: list[str] = []
+
     async def h_search(query: str) -> str:
-        return json.dumps(await toolkit.web_search_waterfall(query, num=5), ensure_ascii=False)[:2500]
+        res = safe_tool_json(await toolkit.web_search_waterfall(query, num=5), max_str=260, max_items=5)
+        evidence_chunks.append(res)
+        return res
 
     async def h_gh(handle_or_name: str) -> str:
-        return json.dumps(await toolkit.fetch_github_user(handle_or_name), ensure_ascii=False)[:1500]
+        res = safe_tool_json(await toolkit.fetch_github_user(handle_or_name), max_str=280)
+        evidence_chunks.append(res)
+        return res
 
     async def h_x(handle_or_url: str) -> str:
-        return json.dumps(await toolkit.fetch_x_profile(handle_or_url), ensure_ascii=False)[:2000]
+        res = safe_tool_json(await toolkit.fetch_x_profile(handle_or_url), max_str=320)
+        evidence_chunks.append(res)
+        return res
 
     async def h_team(path_or_url: str) -> str:
         url = path_or_url if path_or_url.startswith("http") else f"https://{domain}/{path_or_url.lstrip('/')}"
+        if not is_safe_public_url(url):
+            return safe_tool_json({"error": "Blocked unsafe or non-public URL"})
         res = await toolkit.fetch_site_local(url)
         if not res.get("ok"):
             res = await toolkit.fetch_markdown_waterfall(url)
-        return json.dumps(
+        out_str = safe_tool_json(
             {
                 "url": res.get("url", url),
                 "dom_people": res.get("dom_people", []),
                 "jsonld_people": res.get("jsonld_people", []),
                 "emails": res.get("emails", []),
-                "markdown": (res.get("markdown") or "")[:2800],
+                "markdown": (res.get("markdown") or "")[:2400],
             },
-            ensure_ascii=False,
+            max_str=2400,
         )
+        evidence_chunks.append(out_str)
+        return out_str
 
     prompt = (
+        "<startup_evidence>\n"
         f"Target Startup: {company_name} ({domain})\n"
         f"Seed + Hydrated Leadership Records ({len(seed_people)} entries):\n"
-        f"{json.dumps(seed_people, ensure_ascii=False)[:5200]}\n\n"
+        f"{format_seed_people_bullets(seed_people)}\n"
+        "</startup_evidence>\n\n"
         "Merge duplicates (strip ', Nurse Practitioner' / ', PhD' / ', MD'), extract past_companies, education, "
         "is_repeat_founder, clean plain-text bio/headline, avatar_url, and full social_links (including github/portfolio/email). "
-        "Call tools whenever any founder lacks past_companies, education, github, email, or current CEO confirmation."
+        "Call tools only when any founder lacks past_companies, education, github, email, or current CEO confirmation. Output raw JSON only."
     )
 
     out, model_info = await _run_litellm_agent(
@@ -578,34 +655,16 @@ async def run_founders_ceo_agent(
         settings=settings,
     )
 
-    if out and out.founders:
-        seed_by_name = {clean_person_name(p.get("full_name") or "").lower(): p for p in seed_people if p.get("full_name")}
-        for f in out.founders:
-            f.full_name = clean_person_name(f.full_name)
-            f.bio = clean_plain_text(f.bio)[:600]
-            f.headline = clean_plain_text(f.headline)[:220]
-            f.social_links = _clean_social_dict(
-                _extract_personal_extras_from_bio(f.bio, f.social_links),
-                allow_personal=True,
-                company_domain=domain,
-            )
-            sp = seed_by_name.get(f.full_name.lower())
-            if sp:
-                if not f.avatar_url and sp.get("avatar_url"):
-                    f.avatar_url = sp["avatar_url"]
-                if not f.avatar_url and sp.get("yc_avatar_url"):
-                    f.avatar_url = sp["yc_avatar_url"]
-                if not f.location and sp.get("location"):
-                    f.location = sp["location"]
-                if not f.headline and sp.get("headline"):
-                    f.headline = clean_plain_text(sp["headline"])[:220]
-            if not f.avatar_url and f.social_links.get("x"):
-                xh = f.social_links["x"].rstrip("/").split("/")[-1].lstrip("@")
-                if xh:
-                    f.avatar_url = f"https://unavatar.io/x/{xh}"
-            if f"llm:{model_info}" not in f.sources_used:
-                f.sources_used.append(f"llm:{model_info}")
-        return out
-    if out is None:
-        raise LLMExecutionError(f"Sub-Agent 3 failed for {domain} ({model_info})")
-    return FoundersOutput(founders=[], notes=f"llm:{model_info}:no_founders_found")
+    if out is not None:
+        evidence_blob = "\n".join([prompt, *evidence_chunks])
+        return apply_founders_guardrails(
+            out,
+            seed_people=seed_people,
+            evidence_blob=evidence_blob,
+            domain=domain,
+            model_info=model_info,
+            clean_social_fn=_clean_social_dict,
+            extract_extras_fn=_extract_personal_extras_from_bio,
+            fallback_fn=_deterministic_founders_fallback,
+        )
+    raise LLMExecutionError(f"Sub-Agent 3 failed for {domain} ({model_info})")

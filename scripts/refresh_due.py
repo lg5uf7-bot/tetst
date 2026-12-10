@@ -223,6 +223,7 @@ async def run_refresh(do_jobs: bool, do_stale: bool, stale_limit: int) -> None:
             s_upd, f_upd = await refresh_stale_startups(db, toolkit, limit=stale_limit)
 
         run_status = "partial_failure" if (telemetry.llm_failed > 0 or telemetry.tool_errors) else "success"
+        report_dict = telemetry.to_report_dict()
         db.finish_run(
             db_run_id,
             t0,
@@ -234,12 +235,13 @@ async def run_refresh(do_jobs: bool, do_stale: bool, stale_limit: int) -> None:
             jobs_updated=updated,
             jobs_closed=closed,
             notes=telemetry.summary(),
+            run_report=report_dict,
         )
         print(
             f"[refresh] Done in {time.time() - t0:.1f}s -> boards={boards}, opened={opened}, updated={updated}, closed={closed}, stale_startups={s_upd}, founders={f_upd}"
         )
     except Exception as exc:
-        db.finish_run(db_run_id, t0, "failed", notes=str(exc)[:500])
+        db.finish_run(db_run_id, t0, "failed", notes=str(exc)[:500], run_report=telemetry.to_report_dict())
         raise
     finally:
         await toolkit.aclose()

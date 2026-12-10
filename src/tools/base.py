@@ -48,9 +48,16 @@ BAD_EMAIL_PREFIXES = (
     "example@",
     "user@",
     "you@",
+    "your@",
     "test@",
     "name@",
+    "email@",
     "demo@",
+    "sample@",
+    "xxx@",
+    "johndoe@",
+    "janedoe@",
+    "someone@",
     "placeholder@",
 )
 CREDENTIAL_SUFFIX_RE = re.compile(
@@ -166,11 +173,11 @@ class FreeToolkitBase:
         self.cfg = settings or get_settings()
         self.telemetry = telemetry or RunTelemetry()
         self.http = httpx.AsyncClient(
-            timeout=20.0,
+            timeout=12.0,
             follow_redirects=True,
             headers={"User-Agent": "StartupJobsIntel/3.3 (+https://github.com)"},
         )
-        self.curl = CurlAsyncSession(impersonate="chrome", timeout=20)
+        self.curl = CurlAsyncSession(impersonate="chrome", timeout=10)
         self._x_cache: dict[str, dict[str, Any]] = {}
         self._search_cache: dict[str, list[dict[str, str]]] = {}
 

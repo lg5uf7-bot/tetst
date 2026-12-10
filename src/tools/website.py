@@ -28,7 +28,8 @@ class WebsiteMixin:
     """Provides local browser-impersonated HTML parsing plus TinyFish/Jina/Firecrawl markdown fetch."""
 
     async def fetch_site_local(self, url: str) -> dict[str, Any]:
-        """Fast local browser-impersonated HTML fetch + markdown + JSON-LD + clean socials + emails."""
+        """Fast local browser-impersonated HTML fetch + parked/bot-wall/redirect check + clean socials + emails."""
+        req_dom = clean_domain(url)
         try:
             r = await self.curl.get(url, allow_redirects=True)
             html_bytes = r.content[:1_500_000]
@@ -36,13 +37,56 @@ class WebsiteMixin:
             final_url = str(r.url)
             status = r.status_code
         except Exception as exc:
-            return {"ok": False, "url": url, "status": 0, "error": str(exc)}
+            self.telemetry.record_tool_call("website_html", ok=False)
+            return {"ok": False, "url": url, "status": 0, "liveness": "unreachable", "error": str(exc)}
+
+        if status in (403, 409, 429) or (
+            status < 400
+            and any(
+                bw in html_str[:8000].lower()
+                for bw in ("just a moment...", "attention required! | cloudflare", "cf-browser-verification", "enable javascript and cookies to continue")
+            )
+        ):
+            self.telemetry.record_tool_call("website_html", ok=False)
+            return {"ok": False, "url": final_url, "status": status, "liveness": "bot_blocked", "error": f"Bot wall HTTP {status}"}
 
         if status >= 400 or not html_str.strip():
-            return {"ok": False, "url": url, "status": status, "error": f"HTTP {status}"}
+            self.telemetry.record_tool_call("website_html", ok=False)
+            return {"ok": False, "url": final_url, "status": status, "liveness": "unreachable", "error": f"HTTP {status}"}
 
+        final_dom = clean_domain(final_url)
         tree = LexborHTMLParser(html_str)
         title = (tree.css_first("title").text(strip=True) if tree.css_first("title") else "")[:200]
+        parked_blob = f"{title} {html_str[:12000]}".lower()
+        is_parked = any(
+            pk in parked_blob
+            for pk in (
+                "this domain is for sale",
+                "buy this domain",
+                "domain is parked",
+                "godaddy.com/domainsearch",
+                "sedoparking.com",
+                "parkingcrew.net",
+                "hugedomains.com",
+                "dan.com/buy-domain",
+                "afternic.com",
+                "bodis.com",
+            )
+        )
+        if is_parked:
+            self.telemetry.record_tool_call("website_html", ok=True)
+            return {
+                "ok": False,
+                "url": final_url,
+                "status": status,
+                "liveness": "parked",
+                "title": title,
+                "error": "Parked/for-sale domain",
+            }
+
+        self.telemetry.record_tool_call("website_html", ok=True)
+        is_cross_domain = bool(req_dom and final_dom and final_dom != req_dom and not final_dom.endswith(f".{req_dom}"))
+        liveness = "redirected" if is_cross_domain else "alive"
         meta_desc = ""
         md_node = tree.css_first('meta[name="description"], meta[property="og:description"]')
         if md_node:
@@ -78,14 +122,20 @@ class WebsiteMixin:
                 continue
             abs_u = urljoin(final_url, href)
             low_u = abs_u.lower()
-            if any(
-                k in low_u
-                for k in (
-                    "/careers", "/jobs", "/hiring", "/recruit", "recruitment", "open-roles", "openings",
-                    "jobs.", "careers.", "greenhouse.io", "lever.co", "ashbyhq.com",
-                    "rippling.com", "workable.com", "smartrecruiters.com", "bamboohr.com",
+            if (
+                "ycombinator.com" not in low_u
+                and (
+                    any(
+                        k in low_u
+                        for k in (
+                            "/careers", "/jobs", "/hiring", "/recruit", "recruitment", "open-roles", "openings",
+                            "jobs.", "careers.", "greenhouse.io", "lever.co", "ashbyhq.com",
+                            "rippling.com", "workable.com", "smartrecruiters.com", "bamboohr.com", "dover.com",
+                        )
+                    )
+                    or any(k in txt for k in ("career", "jobs", "hiring", "open roles", "join us", "recruitment", "openings"))
                 )
-            ) or any(k in txt for k in ("career", "jobs", "hiring", "open roles", "join us", "recruitment", "openings")):
+            ):
                 if abs_u not in careers_links:
                     careers_links.append(abs_u)
 
@@ -98,6 +148,11 @@ class WebsiteMixin:
             cls = classify_social_url(abs_u, allow_personal=False)
             if cls:
                 plat, norm_u = cls
+                # Filter out common site-builder/template/badge footer socials (e.g. Linear/Vercel/Framer clones)
+                handle_slug = norm_u.rstrip("/").split("/")[-1].lower()
+                base_root = re.sub(r"[^a-z0-9]", "", base_dom.split(".")[0].lower())
+                if handle_slug in ("linear", "linearapp", "vercel", "framer", "webflow", "nextjs") and handle_slug not in base_root:
+                    continue
                 social_map.setdefault(plat, norm_u)
                 if plat == "github" and not github_org:
                     github_org = norm_u.rstrip("/").split("/")[-1]
@@ -128,6 +183,8 @@ class WebsiteMixin:
         return {
             "ok": True,
             "url": final_url,
+            "final_domain": final_dom,
+            "liveness": liveness,
             "status": status,
             "title": title,
             "meta_description": meta_desc,
@@ -258,6 +315,7 @@ class WebsiteMixin:
                     res = (tr.json().get("results") or [{}])[0]
                     md = res.get("text") or res.get("markdown") or ""
                     if md:
+                        self.telemetry.record_tool_call("tinyfish_fetch", ok=True)
                         return {
                             "ok": True,
                             "source": "tinyfish_fetch",
@@ -268,9 +326,9 @@ class WebsiteMixin:
                             "emails": local.get("emails", []),
                         }
                 else:
-                    self.telemetry.record_tool_error("tinyfish_fetch", f"HTTP {tr.status_code}: {tr.text[:100]}")
+                    self.telemetry.record_tool_call("tinyfish_fetch", ok=False, msg=f"HTTP {tr.status_code}: {tr.text[:100]}")
             except Exception as exc:
-                self.telemetry.record_tool_error("tinyfish_fetch", str(exc))
+                self.telemetry.record_tool_call("tinyfish_fetch", ok=False, msg=str(exc))
 
         try:
             headers = {"Accept": "text/plain"}
@@ -278,6 +336,7 @@ class WebsiteMixin:
                 headers["Authorization"] = f"Bearer {self.cfg.jina_api_key}"
             jr = await self.http.get(f"https://r.jina.ai/{url}", headers=headers, timeout=25.0)
             if jr.status_code == 200 and len(jr.text.strip()) > 150:
+                self.telemetry.record_tool_call("jina_reader", ok=True)
                 return {
                     "ok": True,
                     "source": "jina_reader",
@@ -287,7 +346,7 @@ class WebsiteMixin:
                     "emails": local.get("emails", []),
                 }
         except Exception as exc:
-            self.telemetry.record_tool_error("jina_reader", str(exc))
+            self.telemetry.record_tool_call("jina_reader", ok=False, msg=str(exc))
 
         if self.cfg.firecrawl_api_key:
             try:

@@ -54,10 +54,13 @@ class XProfileMixin:
                         "followers": prof.get("followers"),
                         "recent_posts": posts,
                     }
+                    self.telemetry.record_tool_call("mdfromx", ok=True)
             elif r.status_code not in (404,):
-                self.telemetry.record_tool_error("mdfromx", f"@{handle} HTTP {r.status_code}")
+                self.telemetry.record_tool_call("mdfromx", ok=False, msg=f"@{handle} HTTP {r.status_code}")
+            else:
+                self.telemetry.record_tool_call("mdfromx", ok=False, msg=f"@{handle} 404")
         except Exception as exc:
-            self.telemetry.record_tool_error("mdfromx", f"@{handle} {exc}")
+            self.telemetry.record_tool_call("mdfromx", ok=False, msg=f"@{handle} {exc}")
 
         if not out:
             try:
@@ -82,10 +85,11 @@ class XProfileMixin:
                             "followers": prof.get("followers"),
                             "recent_posts": [],
                         }
+                        self.telemetry.record_tool_call("xcrap", ok=True)
                 elif xr.status_code not in (404,):
-                    self.telemetry.record_tool_error("xcrap", f"@{handle} HTTP {xr.status_code}")
+                    self.telemetry.record_tool_call("xcrap", ok=False, msg=f"@{handle} HTTP {xr.status_code}")
             except Exception as exc:
-                self.telemetry.record_tool_error("xcrap", f"@{handle} {exc}")
+                self.telemetry.record_tool_call("xcrap", ok=False, msg=f"@{handle} {exc}")
 
         if out:
             self.telemetry.mdfromx_ok += 1

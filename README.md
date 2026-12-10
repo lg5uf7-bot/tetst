@@ -16,7 +16,7 @@ Lean, free-first startup, founder/CEO, and jobs intelligence pipeline:
   - `src/prompts/startup_classifier.py`: `SYSTEM_PROMPT` & `TOOLS_SCHEMA` for Sub-Agent 1 (taxonomy, funding, `is_open_source` strictness, SEO/AEO).
   - `src/prompts/ats_careers.py`: `SYSTEM_PROMPT` & `TOOLS_SCHEMA` for Sub-Agent 2 (domain-verified ATS vs native careers).
   - `src/prompts/founders_ceo.py`: `SYSTEM_PROMPT` & `TOOLS_SCHEMA` for Sub-Agent 3 (multi-founder + CEO coverage, zero hallucination).
-- **Visible Error Telemetry (`github_action_runs`):** Records `status` (`success | partial_failure | failed`), active models used, and full error summaries in `github_action_runs.notes`.
+- **Visible Error & Token Telemetry (`github_action_runs`):** Records `status` (`success | partial_failure | failed`), per-model token usage (`prompt_tokens`, `completion_tokens`, `total_tokens`), rate-limit/timeout retries, per-tool/API call counts, and per-startup latency traces in `github_action_runs.run_report` (JSONB) + `notes`, and exports `exports/run_report.json`.
 - **Clean Jobs & Anti-Collision ATS Engine (`src/ats_engine.py`):**
   - Strips raw HTML into plain text in `jobs.description_plain`, drops `jobs.raw_json` & `startups.tech_stack_inferred`, filters test jobs, classifies `role_family`, and enforces strict domain ownership on ATS boards.
 
@@ -44,9 +44,12 @@ Lean, free-first startup, founder/CEO, and jobs intelligence pipeline:
 │   ├── agents.py                # Sub-agent orchestration & LiteLLM tool-call loop
 │   ├── ats_engine.py            # ATS detection, domain proof & job normalization
 │   ├── config.py                # Settings, RunTelemetry & LiteLLM Router pool
+│   ├── guardrails.py            # Deterministic grounding, SSRF & coverage recovery
 │   ├── models.py                # Pydantic strict JSON output schemas
 │   ├── supabase_client.py       # PostgREST upsert/query & CSV exporter
 │   └── free_tools.py            # Backward-compatible re-export shim
+├── tests/
+│   └── test_contracts.py        # Deterministic contract & guardrail tests
 ├── .github/workflows/
 │   ├── 01_discover_daily.yml
 │   └── 02_refresh_due.yml
@@ -63,4 +66,15 @@ Lean, free-first startup, founder/CEO, and jobs intelligence pipeline:
 | `SUPABASE_URL` & `SUPABASE_SERVICE_ROLE_KEY` | **For DB sync** | Supabase PostgREST (`--mode csv` works without DB keys) |
 | `TAVILY_API_KEY`, `FIRECRAWL_API_KEY`, `JINA_API_KEY`, `SERPER_API_KEY`, `MONID_API_KEY`, `GITHUB_TOKEN` | Optional | Extra search/fetch/rate-limit boosters |
 
-> **Database Setup:** Run `supabase_v3_schema.sql` in Supabase SQL Editor before running v3.3.
+> **Database Setup:** Run `supabase_v3_schema.sql` in Supabase SQL Editor for a fresh setup, or run `ALTER TABLE public.github_action_runs ADD COLUMN IF NOT EXISTS run_report JSONB NOT NULL DEFAULT '{}'::jsonb;` on an existing v3 DB.
+
+## Future Free LLM Providers (Expansion Reminder)
+
+Currently this pipeline runs **only** Google AI Studio (`GEMINI_API_KEY`) and OpenRouter (`OPENROUTER_API_KEY`). If you want to add more `$0` providers later—**always use live `/models` auto-discovery (never hardcode model IDs because free model lists rotate frequently)**:
+
+| Provider | Free Allowance | Key / Limits / Live Models URLs |
+| :--- | :--- | :--- |
+| **Groq** | ~30 RPM · 1,000 RPD · 8k TPM · 200k TPD (no card) | Keys: `https://console.groq.com/keys` · Limits: `https://console.groq.com/settings/limits` · Live models endpoint: `https://api.groq.com/openai/v1/models` |
+| **Cloudflare Workers AI** | 10,000 Neurons/day free | Docs & Pricing: `https://developers.cloudflare.com/workers-ai/platform/pricing/` |
+| **NVIDIA Build (NIM)** | Free trial tier (no card, OpenAI-compatible) | Keys: `https://build.nvidia.com/settings` · Base URL: `https://integrate.api.nvidia.com/v1` |
+

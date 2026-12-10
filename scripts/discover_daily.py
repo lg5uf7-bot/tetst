@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import json
 import re
 import sys
 import time
@@ -50,6 +51,7 @@ async def process_single_startup(
     allow_no_llm: bool = False,
 ) -> dict[str, Any]:
     async with sem:
+        s_t0 = time.time()
         name = (yc_row.get("name") or "").strip()
         website = (yc_row.get("website") or "").strip()
         domain = clean_domain(website)
@@ -59,22 +61,35 @@ async def process_single_startup(
 
         yc_dp_task = toolkit.fetch_yc_data_page(yc_slug)
         home_task = toolkit.fetch_site_local(website)
-        about_task = toolkit.fetch_site_local(f"https://{domain}/about")
-        team_task = toolkit.fetch_site_local(f"https://{domain}/team")
         wiki_task = toolkit.fetch_wikipedia_founders(name, domain)
+        yc_dp, home_data, wiki_people = await asyncio.gather(yc_dp_task, home_task, wiki_task)
 
-        yc_dp, home_data, about_data, team_data, wiki_people = await asyncio.gather(
-            yc_dp_task, home_task, about_task, team_task, wiki_task
-        )
+        liveness = home_data.get("liveness") or ("alive" if home_data.get("ok") else "unreachable")
+        # If homepage redirected to an unrelated domain (e.g. Acquired atomicalchemy.us -> oklo.com),
+        # ignore target domain's footer socials/emails/careers so acquirer metadata never leaks onto startup.
+        if liveness == "redirected":
+            fdom = home_data.get("final_domain") or ""
+            name_root = re.sub(r"[^a-z0-9]", "", name.lower())
+            fdom_root = re.sub(r"[^a-z0-9]", "", fdom.split(".")[0].lower())
+            if name_root and name_root not in fdom_root and fdom_root not in name_root:
+                home_data = {**home_data, "ok": False, "social_map": {}, "emails": [], "careers_links": [], "contact_links": [], "github_org": ""}
 
-        # Fetch up to 3 discovered internal high-value pages (e.g. /recruitment.html, /partnerships.html, /leadership.html, /contact)
-        seen_fetched = {
-            (home_data.get("url") or "").rstrip("/"),
-            f"https://{domain}/about",
-            f"https://{domain}/team",
-        }
-        extra_urls = [u for u in (home_data.get("contact_links") or []) if u.rstrip("/") not in seen_fetched][:3]
-        extra_pages = await asyncio.gather(*(toolkit.fetch_site_local(u) for u in extra_urls)) if extra_urls else []
+        about_data: dict[str, Any] = {}
+        team_data: dict[str, Any] = {}
+        extra_pages: list[dict[str, Any]] = []
+        if liveness == "alive":
+            about_data, team_data = await asyncio.gather(
+                toolkit.fetch_site_local(f"https://{domain}/about"),
+                toolkit.fetch_site_local(f"https://{domain}/team"),
+            )
+            seen_fetched = {
+                (home_data.get("url") or "").rstrip("/"),
+                f"https://{domain}/about",
+                f"https://{domain}/team",
+            }
+            extra_urls = [u for u in (home_data.get("contact_links") or []) if u.rstrip("/") not in seen_fetched][:3]
+            if extra_urls:
+                extra_pages = list(await asyncio.gather(*(toolkit.fetch_site_local(u) for u in extra_urls)))
 
         # ONLY fetch GitHub org when an explicit GitHub link exists on YC or the startup's own website (NO blind guessing!)
         gh_cand = ""
@@ -121,13 +136,24 @@ async def process_single_startup(
         for pg in (about_data, *extra_pages):
             if pg.get("ok"):
                 careers_links.extend(pg.get("careers_links") or [])
-        ats_res = await detect_ats_deterministic(
-            toolkit=toolkit,
-            domain=domain,
-            company_name=name,
-            careers_urls=list(dict.fromkeys(careers_links)),
-            homepage_html=home_data.get("raw_html_head", ""),
-        )
+        if liveness in ("alive", "bot_blocked"):
+            ats_res = await detect_ats_deterministic(
+                toolkit=toolkit,
+                domain=domain,
+                company_name=name,
+                careers_urls=list(dict.fromkeys(careers_links)),
+                homepage_html=home_data.get("raw_html_head", ""),
+            )
+        else:
+            # Skip hammering unreachable/parked/redirected company paths; still probe Tier 2 ATS boards safely
+            ats_res = await detect_ats_deterministic(
+                toolkit=toolkit,
+                domain=domain,
+                company_name=name,
+                careers_urls=[],
+                homepage_html="",
+                skip_path_probes=True,
+            )
         for em in ats_res.get("emails") or []:
             if em not in site_emails:
                 site_emails.append(em)
@@ -142,6 +168,14 @@ async def process_single_startup(
                 (classified, cls_sources), founders_out = await asyncio.gather(cls_task, fnd_task)
         except LLMExecutionError as exc:
             print(f"  [!] SKIPPED {domain} (LLM failed, NO fallback garbage saved): {exc}")
+            toolkit.telemetry.add_startup_trace(
+                {
+                    "domain": domain,
+                    "status": "failed",
+                    "duration_s": round(time.time() - s_t0, 2),
+                    "error": str(exc)[:200],
+                }
+            )
             return {"failed_domain": domain, "error": str(exc)}
 
         raw_jobs = ats_res.get("jobs") or []
@@ -179,7 +213,13 @@ async def process_single_startup(
         full_description = clean_plain_text(seed["description"] or classified.description_enriched or seed["one_liner"])
         is_oss = bool(classified.is_open_source)
         gh_url = _ne(gh_data.get("github_url") or (classified.social_links or {}).get("github", ""))
-        merged_emails = list(dict.fromkeys((classified.contact_emails or []) + site_emails))[:8]
+        dom_root = re.sub(r"[^a-z0-9]", "", domain.split(".")[0].lower())
+        merged_emails = [
+            em
+            for em in dict.fromkeys((classified.contact_emails or []) + site_emails)
+            if em.split("@")[-1].lower() == "gmail.com"
+            or (dom_root and (dom_root in re.sub(r"[^a-z0-9]", "", em.split("@")[-1].split(".")[0].lower()) or re.sub(r"[^a-z0-9]", "", em.split("@")[-1].split(".")[0].lower()) in dom_root))
+        ][:8]
 
         startup_row = {
             "domain": domain,
@@ -215,7 +255,7 @@ async def process_single_startup(
             "careers_type": ats_res.get("careers_type", "unknown"),
             "careers_url": _ne(ats_res.get("careers_url")),
             "custom_careers_evidence": _ne(ats_res.get("custom_careers_evidence")),
-            "liveness_status": "alive" if home_data.get("ok") else "unreachable",
+            "liveness_status": liveness,
             "open_jobs_count": len(norm_jobs),
             "data_sources": startup_sources,
             "content_hash": chash,
@@ -282,6 +322,21 @@ async def process_single_startup(
             f"| ats={str(startup_row['ats_provider'] or startup_row['careers_type']):<14} ({startup_row['ats_confidence']}) "
             f"| jobs={len(norm_jobs):<4} | founders={len(founder_rows)}"
         )
+        toolkit.telemetry.add_startup_trace(
+            {
+                "domain": domain,
+                "yc_batch": seed["yc_batch"],
+                "status": "ok",
+                "duration_s": round(time.time() - s_t0, 2),
+                "category": startup_row["primary_category"],
+                "careers_type": startup_row["careers_type"],
+                "ats_provider": startup_row["ats_provider"] or "",
+                "jobs": len(norm_jobs),
+                "founders": len(founder_rows),
+                "emails": len(merged_emails),
+                "llm_sources": [s for s in cls_sources if s.startswith("llm:")],
+            }
+        )
         return {
             "startup": startup_row,
             "founders": founder_rows,
@@ -304,6 +359,7 @@ async def run_discovery(
     cfg = get_settings()
     telemetry = RunTelemetry()
     router, chain_labels = build_litellm_router(cfg)
+    telemetry.router_models_configured = chain_labels
     if router is not None:
         print(f"[llm] Direct LiteLLM Router ({len(chain_labels)} models): {' -> '.join(chain_labels)}")
     elif allow_no_llm:
@@ -381,10 +437,15 @@ async def run_discovery(
         )
         print(f"[telemetry] {summary}")
 
+        report_dict = telemetry.to_report_dict()
+
         if mode in ("csv", "both"):
             paths = export_csvs(out_dir, startups, founders, jobs, reviews, snapshots)
             for _, p in paths.items():
                 print(f"      CSV exported: {p}")
+            rep_path = out_dir / "run_report.json"
+            rep_path.write_text(json.dumps(report_dict, indent=2, ensure_ascii=False), encoding="utf-8")
+            print(f"      Run report exported: {rep_path}")
 
         if db is not None:
             db.upsert_batch("startups", startups, on_conflict="domain")
@@ -401,13 +462,20 @@ async def run_discovery(
                 boards_polled=sum(1 for s in startups if s.get("ats_provider")),
                 jobs_opened=len(jobs),
                 notes=summary,
+                run_report=report_dict,
             )
 
         if run_status == "failed":
             raise RuntimeError(f"All LLM calls failed ({summary})")
     except Exception as exc:
         if db is not None:
-            db.finish_run(db_run_id, t0, "failed", notes=f"{type(exc).__name__}: {str(exc)[:300]} | {telemetry.summary()}"[:900])
+            db.finish_run(
+                db_run_id,
+                t0,
+                "failed",
+                notes=f"{type(exc).__name__}: {str(exc)[:300]} | {telemetry.summary()}"[:900],
+                run_report=telemetry.to_report_dict(),
+            )
         raise
     finally:
         await toolkit.aclose()

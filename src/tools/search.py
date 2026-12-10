@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from typing import Any
 
 from ddgs import DDGS
@@ -10,6 +11,9 @@ from ddgs import DDGS
 
 class SearchMixin:
     """Provides cached web search across TinySearch (12,000/day free), optional keys, and ddgs."""
+
+    _ddg_cooldown_until: float = 0.0
+    _ddg_consec_fails: int = 0
 
     async def web_search_waterfall(self, query: str, num: int = 5) -> list[dict[str, str]]:
         """Execute a cached search query across TinySearch, Tavily, Serper, and keyless ddgs."""
@@ -30,6 +34,7 @@ class SearchMixin:
                     rows = r.json().get("results") or []
                     if rows:
                         self.telemetry.tinysearch_ok += 1
+                        self.telemetry.record_tool_call("tinysearch", ok=True)
                         out = [
                             {
                                 "title": str(x.get("title") or ""),
@@ -40,10 +45,11 @@ class SearchMixin:
                         ]
                         self._search_cache[qkey] = out
                         return out
+                    self.telemetry.record_tool_call("tinysearch", ok=True)
                 else:
-                    self.telemetry.record_tool_error("tinysearch", f"HTTP {r.status_code}: {r.text[:120]}")
+                    self.telemetry.record_tool_call("tinysearch", ok=False, msg=f"HTTP {r.status_code}: {r.text[:120]}")
             except Exception as exc:
-                self.telemetry.record_tool_error("tinysearch", str(exc))
+                self.telemetry.record_tool_call("tinysearch", ok=False, msg=str(exc))
 
         if self.cfg.tavily_api_key:
             try:
@@ -82,21 +88,31 @@ class SearchMixin:
             except Exception:
                 pass
 
+        if time.time() < getattr(self, "_ddg_cooldown_until", 0.0):
+            return []
+
         try:
             def _run_ddg() -> list[dict[str, str]]:
-                rows = DDGS(timeout=10).text(query, max_results=num)
+                rows = DDGS(timeout=6).text(query, max_results=num)
                 return [
                     {"title": str(x.get("title") or ""), "url": str(x.get("href") or ""), "snippet": str(x.get("body") or "")}
                     for x in (rows or [])
                 ]
 
-            out = await asyncio.to_thread(_run_ddg)
+            out = await asyncio.wait_for(asyncio.to_thread(_run_ddg), timeout=7.5)
+            self._ddg_consec_fails = 0
+            self.telemetry.record_tool_call("ddgs", ok=bool(out))
             if out:
                 self._search_cache[qkey] = out
                 return out
         except Exception as exc:
+            self._ddg_consec_fails = getattr(self, "_ddg_consec_fails", 0) + 1
+            if self._ddg_consec_fails >= 3:
+                self._ddg_cooldown_until = time.time() + 45.0
             if "no results found" not in str(exc).lower():
-                self.telemetry.record_tool_error("ddgs", str(exc))
+                self.telemetry.record_tool_call("ddgs", ok=False, msg=str(exc))
+            else:
+                self.telemetry.record_tool_call("ddgs", ok=True)
 
         return []
 

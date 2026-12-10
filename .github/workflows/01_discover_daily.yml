@@ -1,5 +1,9 @@
 name: "01 - Discover Daily (System 1: Startups + Sub-Agents + ATS)"
 
+concurrency:
+  group: startup-jobs-v3-supabase-write
+  cancel-in-progress: false
+
 on:
   schedule:
     - cron: "0 6 * * *"
@@ -70,9 +74,9 @@ jobs:
           python scripts/discover_daily.py $ARGS
 
       - name: Upload CSV Exports Artifact
-        if: always() && hashFiles('exports/*.csv') != ''
+        if: always() && hashFiles('exports/*') != ''
         uses: actions/upload-artifact@v4
         with:
           name: startup-jobs-v3-exports
-          path: exports/*.csv
+          path: exports/*
           retention-days: 14

@@ -68,6 +68,8 @@ class WikipediaMixin:
                                 "evidence_url": f"https://en.wikipedia.org/wiki/{title.replace(' ', '_')}",
                             }
                         )
+            self.telemetry.record_tool_call("wikipedia", ok=True)
             return out[:10]
         except Exception:
+            self.telemetry.record_tool_call("wikipedia", ok=False)
             return []

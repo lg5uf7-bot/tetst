@@ -171,4 +171,13 @@ class SupabaseREST:
         try:
             self.patch("github_action_runs", {"id": f"eq.{db_run_id}"}, payload)
         except Exception as exc:
-            print(f"[warn] finish_run failed: {exc}")
+            # Backward-compatibility if user hasn't added run_report JSONB column yet
+            if "run_report" in payload and "run_report" in str(exc):
+                payload.pop("run_report", None)
+                try:
+                    self.patch("github_action_runs", {"id": f"eq.{db_run_id}"}, payload)
+                    return
+                except Exception as exc2:
+                    print(f"[warn] finish_run failed: {exc2}")
+            else:
+                print(f"[warn] finish_run failed: {exc}")

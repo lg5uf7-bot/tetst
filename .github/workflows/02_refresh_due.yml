@@ -1,5 +1,9 @@
 name: "02 - Refresh Due (System 2: Zero-LLM Jobs + Hash-Gated Stale)"
 
+concurrency:
+  group: startup-jobs-v3-supabase-write
+  cancel-in-progress: false
+
 on:
   schedule:
     - cron: "0 */12 * * *" # Jobs refresh every 12h (0 LLM calls)

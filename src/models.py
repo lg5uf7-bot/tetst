@@ -86,16 +86,16 @@ class StartupClassification(BaseModel):
 
 
 class ATSCareersDecision(BaseModel):
-    """Sub-Agent 2 fallback output when deterministic ATS probe did not auto-verify."""
+    """Sub-Agent 2 fallback output (reason placed first for schema-ordered chain-of-thought)."""
 
+    reason: str = ""
+    careers_type: CareersType = "unknown"
     ats_provider: str | None = None
     ats_board_slug: str | None = None
     ats_url: str | None = None
     confidence_score: int = Field(ge=0, le=100, default=0)
-    careers_type: CareersType = "unknown"
     careers_url: str = ""
     custom_careers_evidence: str = ""
-    reason: str = ""
 
 
 class FounderRecord(BaseModel):
@@ -116,13 +116,13 @@ class FounderRecord(BaseModel):
     past_companies: list[str] = Field(default_factory=list, max_length=8)
     education: list[str] = Field(default_factory=list, max_length=5)
     is_repeat_founder: bool = False
-    sources_used: list[str] = Field(default_factory=list)
+    sources_used: list[str] = Field(default_factory=list, max_length=10)
     evidence_url: str = ""
-    confidence: float = Field(ge=0.0, le=1.0, default=0.90)
+    confidence: float = Field(ge=0.0, le=1.0, default=0.0)
 
 
 class FoundersOutput(BaseModel):
     """Sub-Agent 3 strict JSON output."""
 
-    founders: list[FounderRecord] = Field(default_factory=list)
+    founders: list[FounderRecord] = Field(default_factory=list, max_length=15)
     notes: str = ""

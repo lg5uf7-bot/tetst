@@ -1,4 +1,4 @@
-"""Configuration + Direct LiteLLM Router with Usage-Based Multi-Model Rotation & Cooldowns."""
+"""Configuration + Direct LiteLLM Router with Usage-Based Multi-Model Rotation & Rich Audit Telemetry."""
 
 from __future__ import annotations
 
@@ -42,38 +42,114 @@ class Settings:
 
 @dataclass
 class RunTelemetry:
-    """Tracks every error visibly so nothing is hidden from GitHub Actions or Supabase."""
+    """Tracks models, tokens, rate limits, per-tool/API calls, per-startup traces, and errors."""
 
     llm_ok: int = 0
     llm_failed: int = 0
     llm_errors: list[str] = field(default_factory=list)
     tool_errors: list[str] = field(default_factory=list)
     models_used: dict[str, int] = field(default_factory=dict)
+    tokens_by_model: dict[str, dict[str, int]] = field(default_factory=dict)
+    tool_stats: dict[str, dict[str, int]] = field(default_factory=dict)
+    startup_traces: list[dict[str, Any]] = field(default_factory=list)
+    router_models_configured: list[str] = field(default_factory=list)
+    prompt_tokens_total: int = 0
+    completion_tokens_total: int = 0
+    total_tokens: int = 0
+    rate_limit_hits: int = 0
+    timeout_hits: int = 0
     tinysearch_calls: int = 0
     tinysearch_ok: int = 0
     mdfromx_ok: int = 0
     github_user_ok: int = 0
 
-    def record_llm_ok(self, model: str) -> None:
-        self.llm_ok += 1
-        m = (model or "unknown").split("/")[-1][:40]
-        self.models_used[m] = self.models_used.get(m, 0) + 1
+    def _model_bucket(self, model: str) -> dict[str, int]:
+        m = (model or "unknown").split("/")[-1][:45]
+        return self.tokens_by_model.setdefault(
+            m,
+            {"calls": 0, "prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0, "errors": 0, "rate_limits": 0, "timeouts": 0},
+        )
 
-    def record_llm_error(self, msg: str) -> None:
+    def record_llm_ok(
+        self, model: str, prompt_tokens: int = 0, completion_tokens: int = 0, total_tokens: int = 0
+    ) -> None:
+        self.llm_ok += 1
+        m = (model or "unknown").split("/")[-1][:45]
+        self.models_used[m] = self.models_used.get(m, 0) + 1
+        b = self._model_bucket(m)
+        b["calls"] += 1
+        b["prompt_tokens"] += int(prompt_tokens or 0)
+        b["completion_tokens"] += int(completion_tokens or 0)
+        tot = int(total_tokens or ((prompt_tokens or 0) + (completion_tokens or 0)))
+        b["total_tokens"] += tot
+        self.prompt_tokens_total += int(prompt_tokens or 0)
+        self.completion_tokens_total += int(completion_tokens or 0)
+        self.total_tokens += tot
+
+    def record_llm_retry(self, kind: str, model: str = "") -> None:
+        if kind == "rate_limit":
+            self.rate_limit_hits += 1
+            if model:
+                self._model_bucket(model)["rate_limits"] += 1
+        elif kind == "timeout":
+            self.timeout_hits += 1
+            if model:
+                self._model_bucket(model)["timeouts"] += 1
+
+    def record_llm_error(self, msg: str, model: str = "") -> None:
         self.llm_failed += 1
+        if model:
+            self._model_bucket(model)["errors"] += 1
         clean = re.sub(r"\s+", " ", msg).strip()[:220]
-        if clean and clean not in self.llm_errors and len(self.llm_errors) < 12:
+        if clean and clean not in self.llm_errors and len(self.llm_errors) < 16:
             self.llm_errors.append(clean)
 
+    def record_tool_call(self, tool: str, ok: bool = True, msg: str = "") -> None:
+        s = self.tool_stats.setdefault(tool, {"calls": 0, "ok": 0, "errors": 0})
+        s["calls"] += 1
+        if ok:
+            s["ok"] += 1
+        else:
+            s["errors"] += 1
+            if msg:
+                self.record_tool_error(tool, msg)
+
     def record_tool_error(self, tool: str, msg: str) -> None:
-        clean = f"{tool}: {re.sub(r'\\s+', ' ', msg).strip()[:160]}"
-        if clean not in self.tool_errors and len(self.tool_errors) < 12:
+        cleaned_msg = re.sub(r"\s+", " ", msg).strip()[:160]
+        clean = f"{tool}: {cleaned_msg}"
+        if clean not in self.tool_errors and len(self.tool_errors) < 16:
             self.tool_errors.append(clean)
+
+    def add_startup_trace(self, trace: dict[str, Any]) -> None:
+        self.startup_traces.append(trace)
+
+    def to_report_dict(self) -> dict[str, Any]:
+        return {
+            "llm": {
+                "ok": self.llm_ok,
+                "failed": self.llm_failed,
+                "rate_limit_hits": self.rate_limit_hits,
+                "timeout_hits": self.timeout_hits,
+                "prompt_tokens": self.prompt_tokens_total,
+                "completion_tokens": self.completion_tokens_total,
+                "total_tokens": self.total_tokens,
+                "router_models_configured": self.router_models_configured,
+                "models_used": self.models_used,
+                "tokens_by_model": self.tokens_by_model,
+                "errors": self.llm_errors,
+            },
+            "tools": self.tool_stats,
+            "tool_errors": self.tool_errors,
+            "startups": self.startup_traces,
+        }
 
     def summary(self) -> str:
         parts = [
             f"llm_ok={self.llm_ok}",
             f"llm_failed={self.llm_failed}",
+            f"tokens={self.total_tokens}",
+            f"rl={self.rate_limit_hits}",
+            f"to={self.timeout_hits}",
             f"models={self.models_used}",
             f"tinysearch={self.tinysearch_ok}/{self.tinysearch_calls}",
             f"mdfromx_ok={self.mdfromx_ok}",
@@ -136,7 +212,6 @@ def discover_live_gemini_models(api_key: str) -> list[str]:
                 )
             ):
                 continue
-            # Skip dated snapshots (-001 / -exp) when base aliases already exist unless needed
             if re.search(r"-(?:00\d|exp)$", mid):
                 continue
             live_names.add(mid)
@@ -197,8 +272,7 @@ def discover_live_openrouter_free_models() -> list[str]:
 def build_litellm_router(settings: Settings | None = None, force_refresh: bool = False) -> tuple[Router | None, list[str]]:
     """
     Build direct LiteLLM Router with usage-based-routing-v2 + per-model RPM/TPM pre-call checks.
-    All discovered Gemini models share the 'free-pool' group so LiteLLM balances across EVERY
-    free model instead of exhausting a single model at 15 RPM, then falls back to OpenRouter.
+    All discovered Gemini and OpenRouter free models share 'free-pool' so LiteLLM balances across BOTH providers.
     """
     global _CACHED_ROUTER
     if _CACHED_ROUTER is not None and not force_refresh:
@@ -229,8 +303,6 @@ def build_litellm_router(settings: Settings | None = None, force_refresh: bool =
 
     if cfg.openrouter_api_key:
         or_ids = [cfg.openrouter_model] if cfg.openrouter_model else discover_live_openrouter_free_models()
-        # Keep up to 4 named OpenRouter :free models inside the unified 'free-pool' (5 RPM each = 20 RPM global free limit)
-        # alongside Gemini models so LiteLLM balances across BOTH providers together!
         for idx, oid in enumerate(or_ids):
             is_auto = oid == "openrouter/free"
             safe_id = "or-auto" if is_auto else re.sub(r"[^A-Za-z0-9_-]+", "-", f"or-{idx}-{oid}")
@@ -266,7 +338,7 @@ def build_litellm_router(settings: Settings | None = None, force_refresh: bool =
         allowed_fails=2,
         cooldown_time=25,
         retry_after=1,
-        timeout=45.0,
+        timeout=28.0,
     )
     _CACHED_ROUTER = (router, labels)
     return _CACHED_ROUTER

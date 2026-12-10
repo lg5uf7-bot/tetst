@@ -5,7 +5,23 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from selectolax.lexbor import LexborHTMLParser
+
 from .base import clean_plain_text
+
+
+def _parse_star_count(raw: str) -> int:
+    s = (raw or "").strip().lower().replace(",", "")
+    if not s:
+        return 0
+    try:
+        if s.endswith("k"):
+            return int(float(s[:-1]) * 1000)
+        if s.endswith("m"):
+            return int(float(s[:-1]) * 1_000_000)
+        return int(float(s))
+    except Exception:
+        return 0
 
 
 class GitHubMixin:
@@ -54,6 +70,7 @@ class GitHubMixin:
                     }
                     for x in public_repos[:5]
                 ]
+                self.telemetry.record_tool_call("github_org", ok=True)
                 return {
                     "github_org": login,
                     "github_url": f"https://github.com/{login}",
@@ -63,9 +80,36 @@ class GitHubMixin:
                     "blog": org.get("blog") or "",
                 }
             elif r.status_code in (403, 429):
-                self.telemetry.record_tool_error("github_org", f"{cand} HTTP {r.status_code}")
+                # Fallback to public GitHub org HTML page when unauthenticated API quota is exhausted
+                hr = await self.curl.get(
+                    f"https://github.com/orgs/{cand}/repositories?sort=stargazers",
+                    allow_redirects=True,
+                )
+                if hr.status_code == 200 and hr.text:
+                    tree = LexborHTMLParser(hr.text)
+                    top_repos = []
+                    total_stars = 0
+                    for a in tree.css('a[href$="/stargazers"]')[:8]:
+                        href = a.attributes.get("href") or ""
+                        parts = [p for p in href.split("/") if p]
+                        rname = parts[1] if len(parts) >= 3 else ""
+                        st = _parse_star_count(a.text(strip=True))
+                        if rname:
+                            total_stars += st
+                            top_repos.append({"name": rname, "stars": st, "license": None, "desc": ""})
+                    if top_repos:
+                        self.telemetry.record_tool_call("github_org", ok=True)
+                        return {
+                            "github_org": cand,
+                            "github_url": f"https://github.com/{cand}",
+                            "github_stars": total_stars,
+                            "public_repos_count": len(top_repos),
+                            "top_repos": top_repos[:5],
+                            "blog": "",
+                        }
+                self.telemetry.record_tool_call("github_org", ok=False, msg=f"{cand} HTTP {r.status_code}")
         except Exception as exc:
-            self.telemetry.record_tool_error("github_org", f"{cand} {exc}")
+            self.telemetry.record_tool_call("github_org", ok=False, msg=f"{cand} {exc}")
         return {}
 
     async def fetch_github_user(self, handle_or_url: str) -> dict[str, Any]:
@@ -83,10 +127,11 @@ class GitHubMixin:
             r = await self.http.get(f"https://api.github.com/users/{login}", headers=headers)
             if r.status_code != 200:
                 if r.status_code in (403, 429):
-                    self.telemetry.record_tool_error("github_user", f"{login} HTTP {r.status_code}")
+                    self.telemetry.record_tool_call("github_user", ok=False, msg=f"{login} HTTP {r.status_code}")
                 return {}
             u = r.json()
             self.telemetry.github_user_ok += 1
+            self.telemetry.record_tool_call("github_user", ok=True)
             return {
                 "github_url": u.get("html_url") or f"https://github.com/{login}",
                 "avatar_url": u.get("avatar_url") or "",
@@ -97,5 +142,5 @@ class GitHubMixin:
                 "twitter_username": u.get("twitter_username") or "",
             }
         except Exception as exc:
-            self.telemetry.record_tool_error("github_user", str(exc))
+            self.telemetry.record_tool_call("github_user", ok=False, msg=str(exc))
             return {}

@@ -17,10 +17,15 @@ class YCMixin:
 
     async def fetch_yc_oss_all(self) -> list[dict[str, Any]]:
         """Fetch full public YC company catalog from yc-oss."""
-        r = await self.http.get(YC_OSS_ALL_URL, timeout=45.0)
-        r.raise_for_status()
-        data = r.json()
-        return data if isinstance(data, list) else []
+        try:
+            r = await self.http.get(YC_OSS_ALL_URL, timeout=45.0)
+            r.raise_for_status()
+            data = r.json()
+            self.telemetry.record_tool_call("yc_oss", ok=True)
+            return data if isinstance(data, list) else []
+        except Exception as exc:
+            self.telemetry.record_tool_call("yc_oss", ok=False, msg=str(exc))
+            raise
 
     async def fetch_yc_data_page(self, yc_slug: str) -> dict[str, Any]:
         """Extract founders, socials, batch, team size, and description from YC's Inertia data-page JSON."""
@@ -30,9 +35,11 @@ class YCMixin:
         try:
             r = await self.curl.get(url, allow_redirects=True)
             if r.status_code != 200:
+                self.telemetry.record_tool_call("yc_data_page", ok=False, msg=f"{yc_slug} HTTP {r.status_code}")
                 return {}
             m = re.search(r'data-page="([^"]+)"', r.text)
             if not m:
+                self.telemetry.record_tool_call("yc_data_page", ok=False, msg=f"{yc_slug} missing data-page")
                 return {}
             payload = json.loads(hl.unescape(m.group(1)))
             comp = payload.get("props", {}).get("company", {}) or {}
@@ -76,6 +83,7 @@ class YCMixin:
                     if c:
                         comp_socials[k_out] = c[1]
 
+            self.telemetry.record_tool_call("yc_data_page", ok=True)
             return {
                 "yc_url": url,
                 "founders": founders,
@@ -88,5 +96,5 @@ class YCMixin:
                 "batch_name": comp.get("batch_name") or "",
             }
         except Exception as exc:
-            self.telemetry.record_tool_error("yc_data_page", str(exc))
+            self.telemetry.record_tool_call("yc_data_page", ok=False, msg=str(exc))
             return {}
