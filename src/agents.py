@@ -19,7 +19,7 @@ from .guardrails import (
     is_safe_public_url,
     safe_tool_json,
 )
-from .models import ATSCareersDecision, FounderRecord, FoundersOutput, StartupClassification
+from .models import ATSCareersDecision, FoundersOutput, StartupClassification
 from .prompts import (
     ATS_SYSTEM_PROMPT,
     ATS_TOOLS_SCHEMA,
@@ -105,16 +105,16 @@ async def _run_litellm_agent(
     model_used = "litellm"
     try:
         for turn in range(max_turns):
-            is_last_turn = turn >= max_turns - 1
+            tools_allowed = bool(tool_schemas) and (turn < max_turns - 2)
             kwargs: dict[str, Any] = {
                 "model": primary_group,
                 "messages": messages,
                 "temperature": 0.1,
             }
-            if tool_schemas and not is_last_turn:
+            if tools_allowed:
                 kwargs["tools"] = tool_schemas
                 kwargs["tool_choice"] = "auto"
-            else:
+            elif turn == max_turns - 2:
                 kwargs["response_format"] = {"type": "json_object"}
 
             resp = None
@@ -140,7 +140,7 @@ async def _run_litellm_agent(
             msg = choice.message
             tool_calls = getattr(msg, "tool_calls", None) or []
 
-            if tool_calls and not is_last_turn:
+            if tool_calls and tools_allowed:
                 messages.append(
                     {
                         "role": "assistant",
@@ -172,7 +172,6 @@ async def _run_litellm_agent(
             content = getattr(msg, "content", None) or ""
             finish_reason = str(getattr(choice, "finish_reason", "") or "").lower()
             if finish_reason == "length":
-                # Guard against Dify #47878 silent truncated-JSON acceptance
                 messages.append({"role": "assistant", "content": content[:1500]})
                 messages.append({"role": "user", "content": "Your JSON was truncated at the token limit. Output a shorter, complete valid JSON object now."})
                 continue
@@ -232,73 +231,17 @@ def _clean_social_dict(raw_map: dict[str, str], allow_personal: bool = False, co
     return clean
 
 
-def _deterministic_startup_fallback(seed: dict[str, Any], home_data: dict[str, Any], gh_data: dict[str, Any]) -> StartupClassification:
-    txt = f"{seed.get('one_liner', '')} {' '.join(seed.get('tags') or [])} {home_data.get('meta_description', '')}".lower()
-    cat = "EnterpriseSaaS"
-    if re.search(r"\b(aerospace|supersonic|airliner|aircraft|aviation|orbital|spacecraft)\b", txt):
-        cat = "Aerospace_Hardware"
-    elif re.search(r"\b(robotics|drone|semiconductor|3d models?|electronics manufacturing|workstation|hardware)\b", txt):
-        cat = "Robotics_Hardware"
-    elif re.search(r"\b(real estate|office space|construction|freight|trucking|logistics|vacation rental|property)\b", txt):
-        cat = "PropTech_Logistics"
-    elif re.search(r"\b(e-commerce|ecommerce|shop|boutiques|retail|marketplace|merchant|checkout|collectibles)\b", txt):
-        cat = "Ecommerce_Retail"
-    elif re.search(r"\b(fintech|payments|banking|crypto|cards|treasury|direct debit|lending|insurance)\b", txt):
-        cat = "Fintech"
-    elif re.search(r"\b(cybersecurity|compliance automation|soc 2|trust management|vulnerability|zero trust|pentest)\b", txt):
-        cat = "Cybersecurity"
-    elif re.search(r"\b(biotech|healthcare|clinical|patient|medical|therapeutics|hipaa|clinic|longevity)\b", txt):
-        cat = "Healthcare_Bio"
-    elif re.search(r"\b(developer|open source|postgres|database|api|sdk|analytics|etl|elt|devops|observability|cloud|graph search)\b", txt):
-        cat = "DevTools_Data"
-    elif re.search(r"\b(artificial intelligence|llm|machine learning|generative ai|ai agent)\b", txt):
-        cat = "AI_ML"
-    elif re.search(r"\b(hr|payroll|recruiting|background check|benefits|workforce|w2 contractors)\b", txt):
-        cat = "HR_Workforce"
-
-    ai_tier = "ai_native" if re.search(r"\b(llm|foundation model|generative ai|ai agent|machine learning|training data|rlhf)\b", txt) else (
-        "ai_enabled" if re.search(r"\b(ai|copilot)\b", txt) else "non_ai"
-    )
-    socials = _clean_social_dict({**(seed.get("company_socials") or {}), **(home_data.get("social_map") or {})})
-    hq = str(seed.get("hq_location") or "")
-    desc_fb = clean_plain_text(seed.get("description") or home_data.get("meta_description") or seed.get("one_liner") or "")
-    is_oss = "open source" in " ".join(seed.get("tags") or []).lower() or (
-        int(gh_data.get("github_stars") or 0) >= 200 and any(r.get("license") for r in (gh_data.get("top_repos") or []))
-    )
-    return StartupClassification(
-        primary_category=cat,  # type: ignore[arg-type]
-        sub_categories=list(seed.get("tags") or [])[:3],
-        smart_tags=[str(t).lower().replace(" ", "-") for t in (seed.get("tags") or [])[:6]],
-        use_cases=[],
-        ai_tier=ai_tier,  # type: ignore[arg-type]
-        business_model="Developer_Platform" if cat == "DevTools_Data" else "B2B_SaaS",
-        pricing_model="free_open_source" if is_oss else "unknown",
-        target_customer="Developers & Enterprises" if cat in ("DevTools_Data", "AI_ML") else "Businesses",
-        description_enriched=desc_fb[:800],
-        what_sets_it_apart=clean_plain_text(seed.get("one_liner") or home_data.get("meta_description") or "")[:240],
-        hq_location=hq,
-        country=infer_country_from_location(hq),
-        funding_stage=str(seed.get("stage") or ""),
-        is_open_source=is_oss,
-        social_links=socials,
-        contact_emails=list(home_data.get("emails") or [])[:5],
-    )
-
-
 async def run_startup_classifier_agent(
     toolkit: FreeToolkit,
     seed: dict[str, Any],
     home_data: dict[str, Any],
     gh_data: dict[str, Any],
     settings: Settings | None = None,
-    allow_no_llm: bool = False,
 ) -> tuple[StartupClassification, list[str]]:
     merged_seed_socials = _clean_social_dict({**(home_data.get("social_map") or {}), **(seed.get("company_socials") or {})})
 
     router, _ = build_litellm_router(settings or get_settings())
     if router is None:
-        if allow_no_llm:
-            return _deterministic_startup_fallback(seed, home_data, gh_data), ["offline_no_llm_test"]
         raise LLMExecutionError("No GEMINI_API_KEY or OPENROUTER_API_KEY configured.")
 
     evidence_chunks: list[str] = []
@@ -366,6 +309,19 @@ async def run_startup_classifier_agent(
         tag=f"startup:{seed['domain']}",
         settings=settings,
     )
+
+    if out is None:
+        out, model_info = await _run_litellm_agent(
+            system_prompt=STARTUP_SYSTEM_PROMPT,
+            user_prompt=prompt,
+            output_model=StartupClassification,
+            tool_schemas=[],
+            tool_handlers={},
+            toolkit=toolkit,
+            tag=f"startup:{seed['domain']}:retry",
+            settings=settings,
+            max_turns=2,
+        )
 
     if out is None:
         raise LLMExecutionError(f"Sub-Agent 1 failed for {seed['domain']} ({model_info})")
@@ -486,19 +442,6 @@ async def run_ats_careers_agent(
 # ---------------------------------------------------------------------------
 
 
-def _normalize_role_type(title: str) -> str:
-    t = (title or "").lower()
-    is_f = bool(re.search(r"\b(co-?founder|founder)\b", t))
-    is_c = bool(re.search(r"\b(ceo|chief executive)\b", t))
-    if is_f and is_c:
-        return "founder_and_ceo"
-    if is_c:
-        return "current_ceo"
-    if is_f:
-        return "founder"
-    return "executive"
-
-
 def _extract_personal_extras_from_bio(bio: str, existing_socials: dict[str, str]) -> dict[str, str]:
     smap = dict(existing_socials)
     for em in EMAIL_RE.findall(bio or ""):
@@ -512,70 +455,13 @@ def _extract_personal_extras_from_bio(bio: str, existing_socials: dict[str, str]
     return _clean_social_dict(smap, allow_personal=True)
 
 
-def _deterministic_founders_fallback(seed_people: list[dict[str, Any]]) -> FoundersOutput:
-    merged: dict[str, FounderRecord] = {}
-    for p in seed_people:
-        name = clean_person_name(p.get("full_name") or "")
-        if not name or len(name.split()) < 2:
-            continue
-        title = (p.get("title") or "Founder").strip()
-        if not ROLE_WORDS_RE.search(title):
-            continue
-        k = name.lower()
-        src = p.get("source") or "seed"
-        bio = clean_plain_text(p.get("bio") or "")[:600]
-        raw_smap = dict(p.get("social_links") or {})
-        if p.get("linkedin_url"):
-            raw_smap.setdefault("linkedin", p["linkedin_url"])
-        if p.get("twitter_url"):
-            raw_smap.setdefault("x", p["twitter_url"])
-        smap = _extract_personal_extras_from_bio(bio, raw_smap)
-        is_rep = bool(re.search(r"\b(previously founded|2x founder|3x founder|2x yc|prev\.?\s*(?:co-?)?founder|cofounder/ceo at)\b", f"{bio} {p.get('headline', '')}", re.I))
-        if k not in merged:
-            merged[k] = FounderRecord(
-                full_name=name,
-                role_type=_normalize_role_type(title),  # type: ignore[arg-type]
-                title=title,
-                is_current=True,
-                headline=clean_plain_text(p.get("headline") or "")[:220],
-                location=p.get("location") or "",
-                bio=bio,
-                avatar_url=p.get("avatar_url") or "",
-                social_links=smap,
-                past_companies=list(p.get("past_companies") or [])[:8],
-                education=list(p.get("education") or [])[:5],
-                is_repeat_founder=is_rep,
-                sources_used=[src],
-                evidence_url=p.get("evidence_url") or "",
-                confidence=0.98 if src == "yc_data_page" else 0.92,
-            )
-        else:
-            rec = merged[k]
-            rec.social_links = _clean_social_dict({**rec.social_links, **smap}, allow_personal=True)
-            if not rec.avatar_url and p.get("avatar_url"):
-                rec.avatar_url = p["avatar_url"]
-            if not rec.headline and p.get("headline"):
-                rec.headline = clean_plain_text(p["headline"])[:220]
-            if not rec.location and p.get("location"):
-                rec.location = p["location"]
-            if not rec.bio and bio:
-                rec.bio = bio
-            if is_rep:
-                rec.is_repeat_founder = True
-            if src not in rec.sources_used:
-                rec.sources_used.append(src)
-    return FoundersOutput(founders=list(merged.values()), notes="deterministic_merge")
-
-
 async def run_founders_ceo_agent(
     toolkit: FreeToolkit,
     domain: str,
     company_name: str,
     seed_people: list[dict[str, Any]],
     settings: Settings | None = None,
-    allow_no_llm: bool = False,
 ) -> FoundersOutput:
-    # Step A: Free hydration (mdfromx/xcrap X profiles + GitHub user + TinySearch LinkedIn snippets)
     free_sources = await toolkit.enrich_founders_free(seed_people, domain, company_name)
     for p in seed_people:
         if free_sources:
@@ -587,8 +473,6 @@ async def run_founders_ceo_agent(
 
     router, _ = build_litellm_router(settings or get_settings())
     if router is None:
-        if allow_no_llm:
-            return _deterministic_founders_fallback(seed_people)
         raise LLMExecutionError("No GEMINI_API_KEY or OPENROUTER_API_KEY configured.")
 
     evidence_chunks: list[str] = []
@@ -655,6 +539,19 @@ async def run_founders_ceo_agent(
         settings=settings,
     )
 
+    if out is None:
+        out, model_info = await _run_litellm_agent(
+            system_prompt=FOUNDERS_SYSTEM_PROMPT,
+            user_prompt=prompt,
+            output_model=FoundersOutput,
+            tool_schemas=[],
+            tool_handlers={},
+            toolkit=toolkit,
+            tag=f"founders:{domain}:retry",
+            settings=settings,
+            max_turns=2,
+        )
+
     if out is not None:
         evidence_blob = "\n".join([prompt, *evidence_chunks])
         return apply_founders_guardrails(
@@ -665,6 +562,5 @@ async def run_founders_ceo_agent(
             model_info=model_info,
             clean_social_fn=_clean_social_dict,
             extract_extras_fn=_extract_personal_extras_from_bio,
-            fallback_fn=_deterministic_founders_fallback,
         )
     raise LLMExecutionError(f"Sub-Agent 3 failed for {domain} ({model_info})")

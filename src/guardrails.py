@@ -15,7 +15,51 @@ _FUNDING_EVIDENCE_RE = re.compile(
     r"(\$\s?\d+(?:\.\d+)?\s?[mkb]|\braised\b|\bfunding\b|\bvaluation\b|\bseed\b|\bseries\s+[a-f]\b)",
     re.I,
 )
+_EXPLICIT_500K_ROUND_RE = re.compile(
+    r"(?:raised|announced|closed|secured)\s+(?:a\s+)?\$?500(?:,000|k)\b|\$500(?:,000|k)\s+(?:pre-?seed|seed|round|funding)\b",
+    re.I,
+)
 _OSS_EVIDENCE_RE = re.compile(r"\b(open[- ]?source|oss|apache[- ]?2|mit license|gpl|agpl|github\.com/)\b", re.I)
+
+
+def clean_avatar_url(
+    raw_url: str,
+    social_links: dict[str, str] | None = None,
+    yc_avatar_url: str = "",
+) -> str:
+    """Resolve direct avatar URL strictly in priority: LinkedIn -> X -> GitHub -> YC -> empty."""
+    u = (raw_url or "").strip()
+    u_low = u.lower()
+    smap = social_links or {}
+    if u.startswith("https://") and "unavatar.io/linkedin/" in u_low:
+        return u
+    if u.startswith("https://") and not any(
+        tok in u_low
+        for tok in (
+            "x-amz-expires=",
+            "x-amz-signature=",
+            "bookface-images.s3.",
+            "media.licdn.com",
+            "missing.png",
+        )
+    ):
+        return u
+    x_url = str(smap.get("x") or "").strip()
+    if x_url:
+        xh = x_url.rstrip("/").split("/")[-1].lstrip("@")
+        if xh and xh not in ("intent", "share", "home", "explore", "search"):
+            return f"https://unavatar.io/x/{xh}"
+    gh_url = str(smap.get("github") or "").strip()
+    if gh_url:
+        ghh = gh_url.rstrip("/").split("/")[-1].lstrip("@")
+        if ghh:
+            return f"https://github.com/{ghh}.png"
+    yc_av = (yc_avatar_url or "").strip()
+    if yc_av.startswith("https://") and "missing.png" not in yc_av.lower():
+        return yc_av
+    if u.startswith("https://") and "bookface-images.s3." in u_low and "missing.png" not in u_low:
+        return u
+    return ""
 
 
 def is_safe_public_url(url: str) -> bool:
@@ -112,6 +156,8 @@ def apply_startup_guardrails(
 
     if out.total_raised_usd is not None and not _FUNDING_EVIDENCE_RE.search(evidence_blob or ""):
         out.total_raised_usd = None
+    elif out.total_raised_usd == 500000 and not _EXPLICIT_500K_ROUND_RE.search(evidence_blob or ""):
+        out.total_raised_usd = None
 
     if out.is_open_source:
         has_gh_proof = int(gh_data.get("github_stars") or 0) >= 20 or bool(gh_data.get("top_repos"))
@@ -155,9 +201,8 @@ def apply_founders_guardrails(
     model_info: str,
     clean_social_fn: Callable[..., dict[str, str]],
     extract_extras_fn: Callable[[str, dict[str, str]], dict[str, str]],
-    fallback_fn: Callable[[list[dict[str, Any]]], FoundersOutput],
 ) -> FoundersOutput:
-    """Deduplicate, reject ungrounded invented founders, recover dropped seed founders, and calibrate confidence."""
+    """Deduplicate, reject ungrounded invented founders, recover omitted seed founders, and calibrate confidence."""
     ev_low = (evidence_blob or "").lower()
     seed_by_name = {
         clean_person_name(p.get("full_name") or "").lower(): p
@@ -182,11 +227,13 @@ def apply_founders_guardrails(
             company_domain=domain,
         )
         sp = seed_by_name.get(key)
+        yc_av = ""
         if sp:
-            if not f.avatar_url and sp.get("avatar_url"):
+            if sp.get("linkedin_avatar_url"):
+                f.avatar_url = sp["linkedin_avatar_url"]
+            elif not f.avatar_url and sp.get("avatar_url"):
                 f.avatar_url = sp["avatar_url"]
-            if not f.avatar_url and sp.get("yc_avatar_url"):
-                f.avatar_url = sp["yc_avatar_url"]
+            yc_av = str(sp.get("yc_avatar_url") or "")
             if not f.location and sp.get("location"):
                 f.location = sp["location"]
             if not f.headline and sp.get("headline"):
@@ -194,22 +241,56 @@ def apply_founders_guardrails(
             for s in str(sp.get("source") or "").split("+"):
                 if s and s not in f.sources_used:
                     f.sources_used.append(s)
-        if not f.avatar_url and f.social_links.get("x"):
-            xh = f.social_links["x"].rstrip("/").split("/")[-1].lstrip("@")
-            if xh:
-                f.avatar_url = f"https://unavatar.io/x/{xh}"
+        f.avatar_url = clean_avatar_url(f.avatar_url, f.social_links, yc_avatar_url=yc_av)
         if f"llm:{model_info}" not in f.sources_used:
             f.sources_used.append(f"llm:{model_info}")
         f.confidence = _compute_founder_confidence(f)
         if key not in kept:
             kept[key] = f
 
-    if seed_people:
-        recovered = fallback_fn(seed_people).founders
-        for rec in recovered:
-            rk = rec.full_name.lower()
-            if rk not in kept and ROLE_WORDS_RE.search(rec.title or ""):
-                rec.confidence = _compute_founder_confidence(rec)
-                kept[rk] = rec
+    for p in seed_people:
+        cname = clean_person_name(p.get("full_name") or "")
+        if not cname or len(cname.split()) < 2:
+            continue
+        title = str(p.get("title") or "Founder").strip()
+        if not ROLE_WORDS_RE.search(title):
+            continue
+        rk = cname.lower()
+        if rk in kept:
+            continue
+        t_low = title.lower()
+        is_f = bool(re.search(r"\b(co-?founder|founder)\b", t_low))
+        is_c = bool(re.search(r"\b(ceo|chief executive)\b", t_low))
+        role_type = "founder_and_ceo" if (is_f and is_c) else ("current_ceo" if is_c else ("founder" if is_f else "executive"))
+        raw_smap = dict(p.get("social_links") or {})
+        if p.get("linkedin_url"):
+            raw_smap.setdefault("linkedin", p["linkedin_url"])
+        if p.get("twitter_url"):
+            raw_smap.setdefault("x", p["twitter_url"])
+        bio = clean_plain_text(p.get("bio") or "")[:600]
+        smap = clean_social_fn(extract_extras_fn(bio, raw_smap), allow_personal=True, company_domain=domain)
+        srcs = [s for s in str(p.get("source") or "seed").split("+") if s]
+        rec = FounderRecord(
+            full_name=cname,
+            role_type=role_type,
+            title=title,
+            is_current=True,
+            headline=clean_plain_text(p.get("headline") or "")[:220],
+            location=str(p.get("location") or ""),
+            bio=bio,
+            avatar_url=clean_avatar_url(
+                str(p.get("linkedin_avatar_url") or p.get("avatar_url") or ""),
+                smap,
+                yc_avatar_url=str(p.get("yc_avatar_url") or ""),
+            ),
+            social_links=smap,
+            past_companies=list(p.get("past_companies") or [])[:8],
+            education=list(p.get("education") or [])[:5],
+            is_repeat_founder=False,
+            sources_used=srcs,
+            evidence_url=str(p.get("evidence_url") or ""),
+        )
+        rec.confidence = _compute_founder_confidence(rec)
+        kept[rk] = rec
 
     return FoundersOutput(founders=list(kept.values())[:15], notes=out.notes)

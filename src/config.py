@@ -251,13 +251,13 @@ def discover_live_openrouter_free_models() -> list[str]:
             ctx = int(m.get("context_length") or 0)
             if ctx < 32000:
                 continue
+            if re.search(r"(?:^|[-:/])(?:0\.5b|1b|1\.5b|1\.7b|2b|3b|nano)(?:$|[-:])", mid.lower()):
+                continue
             rank = 0
             if "structured_outputs" in params:
                 rank -= 50
             if any(k in mid for k in ("nemotron-3-ultra", "nemotron-3.5-super", "qwen", "llama", "deepseek", "gemma-4-31b")):
                 rank -= 30
-            if "nano" in mid or "1.7b" in mid:
-                rank += 20
             candidates.append((rank, mid))
 
         candidates.sort(key=lambda x: (x[0], x[1]))

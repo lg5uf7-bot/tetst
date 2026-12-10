@@ -10,6 +10,7 @@ from src.config import RunTelemetry
 from src.guardrails import (
     apply_founders_guardrails,
     apply_startup_guardrails,
+    clean_avatar_url,
     format_seed_people_bullets,
     is_safe_public_url,
     safe_tool_json,
@@ -103,9 +104,6 @@ def test_founders_guardrails_rejects_hallucination_and_recovers_dropped_seed() -
         model_info="test-model",
         clean_social_fn=lambda m, **_: m,
         extract_extras_fn=lambda _b, s: s,
-        fallback_fn=lambda sp: FoundersOutput(
-            founders=[FounderRecord(full_name=p["full_name"], title=p["title"], sources_used=[p["source"]]) for p in sp]
-        ),
     )
     names = [f.full_name for f in cleaned.founders]
     assert names == ["Alice Smith", "Bob Jones"]
@@ -131,3 +129,44 @@ def test_ats_reason_first_and_domain_matching() -> None:
         apply_url="",
     )
     assert _jobs_match_domain([collision_job], "origin.bio", "Origin") is False
+
+    miso_job = SimpleNamespace(
+        company="misolabs",
+        title="Founding Researcher",
+        description="At Miso Labs, our goal is to pass the voice Turing test.",
+        url="https://jobs.ashbyhq.com/misolabs/39a55312",
+        apply_url="",
+    )
+    assert _jobs_match_domain([miso_job], "misolabs.ai", "Miso Labs") is True
+
+    dental_autumn = SimpleNamespace(
+        company="Autumn",
+        title="Founding Engineering Lead",
+        description="At Autumn we automate revenue cycle management for dentists.",
+        url="https://jobs.ashbyhq.com/autumn/2a0dc8a3",
+        apply_url="",
+    )
+    assert _jobs_match_domain([dental_autumn], "autumn.ai", "Autumn") is False
+
+
+def test_non_expiring_avatars_and_500k_yc_filter() -> None:
+    li_av = "https://unavatar.io/linkedin/igormartinsa?fallback=false"
+    yc_av = "https://bookface-images.s3.us-west-2.amazonaws.com/avatars/abc.jpg?X-Amz-Expires=3600"
+    assert clean_avatar_url(li_av, {"x": "https://x.com/igorm", "github": "https://github.com/igorm"}, yc_avatar_url=yc_av) == li_av
+    assert clean_avatar_url("", {"x": "https://x.com/igorm", "github": "https://github.com/igorm"}, yc_avatar_url=yc_av) == "https://unavatar.io/x/igorm"
+    assert clean_avatar_url("", {"github": "https://github.com/Godlysk"}, yc_avatar_url=yc_av) == "https://github.com/Godlysk.png"
+    assert clean_avatar_url("", {}, yc_avatar_url=yc_av) == yc_av
+    assert clean_avatar_url("", {}, yc_avatar_url="") == ""
+    assert clean_avatar_url("https://pbs.twimg.com/profile_images/1/pic.jpg", {}) == "https://pbs.twimg.com/profile_images/1/pic.jpg"
+
+    cls = StartupClassification(primary_category="AI_ML", ai_tier="ai_native", total_raised_usd=500000)
+    out = apply_startup_guardrails(
+        cls,
+        evidence_blob="YC standard deal $500,000 for 7% equity. Company builds humanoid robots.",
+        seed={"domain": "os3robotics.com", "tags": ["Robotics"], "one_liner": "Humanoid robots"},
+        home_data={},
+        gh_data={},
+        allowed_emails=[],
+        merged_seed_socials={},
+    )
+    assert out.total_raised_usd is None

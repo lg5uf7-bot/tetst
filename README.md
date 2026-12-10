@@ -16,7 +16,7 @@ Lean, free-first startup, founder/CEO, and jobs intelligence pipeline:
   - `src/prompts/startup_classifier.py`: `SYSTEM_PROMPT` & `TOOLS_SCHEMA` for Sub-Agent 1 (taxonomy, funding, `is_open_source` strictness, SEO/AEO).
   - `src/prompts/ats_careers.py`: `SYSTEM_PROMPT` & `TOOLS_SCHEMA` for Sub-Agent 2 (domain-verified ATS vs native careers).
   - `src/prompts/founders_ceo.py`: `SYSTEM_PROMPT` & `TOOLS_SCHEMA` for Sub-Agent 3 (multi-founder + CEO coverage, zero hallucination).
-- **Visible Error & Token Telemetry (`github_action_runs`):** Records `status` (`success | partial_failure | failed`), per-model token usage (`prompt_tokens`, `completion_tokens`, `total_tokens`), rate-limit/timeout retries, per-tool/API call counts, and per-startup latency traces in `github_action_runs.run_report` (JSONB) + `notes`, and exports `exports/run_report.json`.
+- **Visible Error & Token Telemetry (`github_action_runs`):** Records `status` (`success | partial_failure | failed`), per-model token usage (`prompt_tokens`, `completion_tokens`, `total_tokens`), rate-limit/timeout retries, per-tool/API call counts, and per-startup latency traces in `github_action_runs.run_report` (JSONB) + `notes`.
 - **Clean Jobs & Anti-Collision ATS Engine (`src/ats_engine.py`):**
   - Strips raw HTML into plain text in `jobs.description_plain`, drops `jobs.raw_json` & `startups.tech_stack_inferred`, filters test jobs, classifies `role_family`, and enforces strict domain ownership on ATS boards.
 
@@ -46,7 +46,7 @@ Lean, free-first startup, founder/CEO, and jobs intelligence pipeline:
 │   ├── config.py                # Settings, RunTelemetry & LiteLLM Router pool
 │   ├── guardrails.py            # Deterministic grounding, SSRF & coverage recovery
 │   ├── models.py                # Pydantic strict JSON output schemas
-│   ├── supabase_client.py       # PostgREST upsert/query & CSV exporter
+│   ├── supabase_client.py       # Supabase PostgREST client
 │   └── free_tools.py            # Backward-compatible re-export shim
 ├── tests/
 │   └── test_contracts.py        # Deterministic contract & guardrail tests
@@ -63,7 +63,7 @@ Lean, free-first startup, founder/CEO, and jobs intelligence pipeline:
 | `GEMINI_API_KEY` | **Recommended** | Google AI Studio (auto-discovers live Gemini Flash/Lite free models) |
 | `OPENROUTER_API_KEY` | **Recommended** | OpenRouter (auto-discovers live `$0` tool-calling models + `openrouter/free`) |
 | `TINYFISH_API_KEY` | **Recommended** | **12,000 Google searches/day + 1,000 Markdown fetches/day FREE** (`agent.tinyfish.ai`) |
-| `SUPABASE_URL` & `SUPABASE_SERVICE_ROLE_KEY` | **For DB sync** | Supabase PostgREST (`--mode csv` works without DB keys) |
+| `SUPABASE_URL` & `SUPABASE_SERVICE_ROLE_KEY` | **Required** | Supabase PostgREST database storage |
 | `TAVILY_API_KEY`, `FIRECRAWL_API_KEY`, `JINA_API_KEY`, `SERPER_API_KEY`, `MONID_API_KEY`, `GITHUB_TOKEN` | Optional | Extra search/fetch/rate-limit boosters |
 
 > **Database Setup:** Run `supabase_v3_schema.sql` in Supabase SQL Editor for a fresh setup, or run `ALTER TABLE public.github_action_runs ADD COLUMN IF NOT EXISTS run_report JSONB NOT NULL DEFAULT '{}'::jsonb;` on an existing v3 DB.

@@ -183,9 +183,12 @@ def _jobs_match_domain(jobs: list[Any], domain: str, company_name: str) -> bool:
     core_name = re.sub(r"\s+(?:ai|io|hq|inc|llc|labs|tech|co|app)\.?$", "", name_low).strip()
     core_clean = re.sub(r"[^a-z0-9]", "", core_name)
     name_hits = len(re.findall(rf"\b{re.escape(core_name or name_low)}\b", text_blob)) if (core_name or name_low) else 0
-    comp_match = any(fuzz.token_sort_ratio(name_low, (j.company or "").lower()) >= 90 for j in jobs[:5])
+    comp_match = any(
+        fuzz.token_sort_ratio(name_low, (j.company or "").lower()) >= 90
+        or (name_clean and re.sub(r"[^a-z0-9]", "", (j.company or "").lower()) == name_clean)
+        for j in jobs[:5]
+    )
 
-    # Distinctive prefixed/suffixed domain slug (e.g. runtrellis.com -> slug 'runtrellis', getprescience.com)
     if (
         len(dom_base) >= 9
         and core_clean
@@ -196,11 +199,18 @@ def _jobs_match_domain(jobs: list[Any], domain: str, company_name: str) -> bool:
     ):
         return True
 
-    # Single-word / short names (<=7 chars like "origin", "render", "autumn", "sherpa") MUST show exact domain in job text/URLs
+    if (
+        len(name_low.split()) >= 2
+        and len(dom_base) >= 8
+        and dom_base == name_clean
+        and comp_match
+        and (name_hits >= 1 or bool(re.search(rf"\b{re.escape(name_low)}\b", text_blob)))
+    ):
+        return True
+
     if len(dom_base) <= 7 or (dom_base != name_clean and dom_base != core_clean):
         return False
 
-    # 8-char names (e.g. "pointone") require repeated company name mentions + company header match
     if len(dom_base) == 8:
         return name_hits >= 2 and comp_match
 

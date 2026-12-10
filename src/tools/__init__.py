@@ -52,6 +52,19 @@ class FreeToolkit(
             li_url = p.get("linkedin_url") or smap.get("linkedin", "")
             li_slug = li_url.rstrip("/").split("/")[-1] if "/in/" in li_url else ""
 
+            async def _do_li_avatar() -> str:
+                if not li_slug:
+                    return ""
+                cand = f"https://unavatar.io/linkedin/{li_slug}?fallback=false"
+                try:
+                    r = await self.http.get(cand, follow_redirects=True, timeout=6.0)
+                    ctype = (r.headers.get("content-type") or "").lower()
+                    if r.status_code == 200 and ctype.startswith("image/") and len(r.content) > 200:
+                        return cand
+                except Exception:
+                    pass
+                return ""
+
             async def _do_x() -> dict[str, Any]:
                 return await self.fetch_x_profile(x_url) if x_url else {}
 
@@ -68,11 +81,9 @@ class FreeToolkit(
                 )
                 return await self.web_search_waterfall(q, num=3)
 
-            xp, gh, hits = await asyncio.gather(_do_x(), _do_gh(), _do_search())
+            li_av, xp, gh, hits = await asyncio.gather(_do_li_avatar(), _do_x(), _do_gh(), _do_search())
 
             if xp:
-                if not p.get("avatar_url") and xp.get("avatar_url"):
-                    p["avatar_url"] = xp["avatar_url"]
                 if not p.get("location") and xp.get("location"):
                     p["location"] = xp["location"]
                 if not p.get("headline") and xp.get("bio"):
@@ -89,8 +100,6 @@ class FreeToolkit(
                     used.append(xp["source"])
 
             if gh:
-                if not p.get("avatar_url") and gh.get("avatar_url"):
-                    p["avatar_url"] = gh["avatar_url"]
                 if gh.get("email"):
                     smap.setdefault("email", gh["email"])
                 if gh.get("blog"):
@@ -109,17 +118,36 @@ class FreeToolkit(
                     if c:
                         smap.setdefault("linkedin", c[1])
                         p["linkedin_url"] = c[1]
+                        li_slug_new = c[1].rstrip("/").split("/")[-1]
+                        if not li_av and li_slug_new:
+                            cand = f"https://unavatar.io/linkedin/{li_slug_new}?fallback=false"
+                            try:
+                                r = await self.http.get(cand, follow_redirects=True, timeout=6.0)
+                                ctype = (r.headers.get("content-type") or "").lower()
+                                if r.status_code == 200 and ctype.startswith("image/") and len(r.content) > 200:
+                                    li_av = cand
+                            except Exception:
+                                pass
                 if "tinysearch_linkedin" not in used:
                     used.append("tinysearch_linkedin")
 
-            if not p.get("avatar_url"):
-                xh = (smap.get("x") or "").rstrip("/").split("/")[-1].lstrip("@")
-                if xh:
-                    p["avatar_url"] = f"https://unavatar.io/x/{xh}"
-                elif p.get("yc_avatar_url"):
-                    p["avatar_url"] = p["yc_avatar_url"]
-                    if "yc_avatar" not in used:
-                        used.append("yc_avatar")
+            xh = (smap.get("x") or "").rstrip("/").split("/")[-1].lstrip("@")
+            ghh = (smap.get("github") or "").rstrip("/").split("/")[-1].lstrip("@")
+            x_av = (xp.get("avatar_url") if xp else "") or (f"https://unavatar.io/x/{xh}" if xh else "")
+            gh_av = (gh.get("avatar_url") if gh else "") or (f"https://github.com/{ghh}.png" if ghh else "")
+            if li_av:
+                p["avatar_url"] = li_av
+                p["linkedin_avatar_url"] = li_av
+            elif x_av:
+                p["avatar_url"] = x_av
+            elif gh_av:
+                p["avatar_url"] = gh_av
+            elif p.get("yc_avatar_url"):
+                p["avatar_url"] = p["yc_avatar_url"]
+                if "yc_avatar" not in used:
+                    used.append("yc_avatar")
+            else:
+                p["avatar_url"] = ""
 
         await asyncio.gather(*(_hydrate_one(p) for p in seed_people[:4]))
         return used

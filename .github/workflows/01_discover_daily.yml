@@ -25,10 +25,6 @@ on:
         description: "Only pull startups marked isHiring=true (true/false)"
         required: false
         default: "false"
-      mode:
-        description: "Output mode: csv | supabase | both"
-        required: false
-        default: "both"
 
 jobs:
   discover:
@@ -59,12 +55,7 @@ jobs:
           SERPER_API_KEY: ${{ secrets.SERPER_API_KEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          MODE="${{ github.event.inputs.mode || 'both' }}"
-          if [ -z "$SUPABASE_URL" ] && [ "$MODE" != "csv" ]; then
-            echo "SUPABASE_URL not set -> falling back to csv mode"
-            MODE="csv"
-          fi
-          ARGS="--limit ${{ github.event.inputs.limit || '20' }} --mode $MODE --sort ${{ github.event.inputs.sort || 'hiring_newest' }}"
+          ARGS="--limit ${{ github.event.inputs.limit || '20' }} --sort ${{ github.event.inputs.sort || 'hiring_newest' }}"
           if [ "${{ github.event.inputs.hiring_only }}" = "true" ]; then
             ARGS="$ARGS --hiring-only"
           fi
@@ -72,11 +63,3 @@ jobs:
             ARGS="$ARGS --slugs ${{ github.event.inputs.slugs }}"
           fi
           python scripts/discover_daily.py $ARGS
-
-      - name: Upload CSV Exports Artifact
-        if: always() && hashFiles('exports/*') != ''
-        uses: actions/upload-artifact@v4
-        with:
-          name: startup-jobs-v3-exports
-          path: exports/*
-          retention-days: 14
