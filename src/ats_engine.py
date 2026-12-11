@@ -1,8 +1,9 @@
-"""ATS Discovery (via kalil0321/ats-scrapers + Strict Domain Proof) & Zero-LLM Clean Job Normalizer (v3.3)."""
+"""ATS Discovery (via kalil0321/ats-scrapers + Strict Domain Proof) & Zero-LLM Clean Job Normalizer (v4)."""
 
 from __future__ import annotations
 
 import asyncio
+from dataclasses import dataclass, field
 import hashlib
 import re
 from datetime import datetime, timezone
@@ -58,17 +59,20 @@ SKILLS_CI = [
     "Datadog", "Prometheus", "Grafana", "Figma", "Salesforce", "HubSpot", "Stripe", "SOC 2", "ISO 27001", "HIPAA",
     "ROS2", "SolidWorks", "Verilog", "Embedded Linux", "Distributed Systems", "Observability",
 ]
-SKILLS_CS = ["Go", "R", "C#", "C++", "Rust", "Spark", "Tableau", "Looker"]
+SKILLS_CS = ["C#", "C++", "Rust", "Spark", "Tableau", "Looker"]
 
 _KP_CI = KeywordProcessor(case_sensitive=False)
 for _sk in SKILLS_CI:
     _KP_CI.add_keyword(_sk, _sk)
-for _alias, _canon in [("Golang", "Go"), ("Postgres", "PostgreSQL"), ("K8s", "Kubernetes"), ("NextJS", "Next.js"), ("NodeJS", "Node.js")]:
+for _alias, _canon in [("Golang", "Go"), ("Postgres", "PostgreSQL"), ("K8s", "Kubernetes"), ("NextJS", "Next.js"), ("NodeJS", "Node.js"), ("RStudio", "R")]:
     _KP_CI.add_keyword(_alias, _canon)
 
 _KP_CS = KeywordProcessor(case_sensitive=True)
 for _sk in SKILLS_CS:
     _KP_CS.add_keyword(_sk, _sk)
+
+_GO_LANG_RE = re.compile(r"\bGo(?:lang)?(?:/[A-Za-z+#]+|\s+(?:programming|language|services?|microservices?|backend))|\b(?:Python|Rust|TypeScript|Java)/Go\b")
+_R_LANG_RE = re.compile(r"\bR\s+(?:programming|language)\b|\b(?:Python|SQL)/R\b")
 
 EQUITY_RE = re.compile(r"\b(equity|stock options?|rsu|ownership stake|meaningful equity|competitive equity)\b", re.I)
 SALARY_TEXT_RE = re.compile(
@@ -106,9 +110,9 @@ def infer_country_from_location(loc: str) -> str:
     l = (loc or "").lower()
     if not l:
         return ""
-    if re.search(r"\b(canada|toronto|vancouver|montreal|ottawa|waterloo|calgary|ontario|quebec|british columbia)\b", l):
+    if re.search(r"\b(canada|toronto|vancouver|montreal|ottawa|waterloo|calgary|ontario|quebec|british columbia)\b", l) or re.search(r",\s*(on|bc|qc|ab)\b", l):
         return "CA"
-    if re.search(r"\b(united states|usa|u\.s\.|san francisco|new york|nyc|seattle|austin|boston|los angeles|chicago|denver|atlanta|california|texas|massachusetts|washington)\b", l):
+    if re.search(r"\b(united states|usa|u\.s\.|san francisco|new york|nyc|seattle|austin|boston|los angeles|chicago|denver|atlanta|california|texas|massachusetts|washington)\b", l) or re.search(r",\s*(ca|ny|tx|wa|ma|il|co|fl|ga|nc|va|pa|oh|mi|az|or|ut|nj|mn|md|tn)\b", l):
         return "US"
     if re.search(r"\b(united kingdom|uk|london|manchester|edinburgh|england|scotland)\b", l):
         return "GB"
@@ -122,7 +126,7 @@ def infer_country_from_location(loc: str) -> str:
         for code, pat in [("SG", "singapore"), ("AU", "australia|sydney|melbourne"), ("IE", "ireland|dublin"), ("NL", "netherlands|amsterdam"), ("ES", "spain|madrid|barcelona"), ("SE", "sweden|stockholm"), ("PL", "poland|warsaw"), ("BR", "brazil"), ("MX", "mexico"), ("JP", "japan|tokyo")]:
             if re.search(pat, l):
                 return code
-    if re.search(r",\s*(ca|ny|tx|wa|ma|il|co)\b", l) or re.search(r"\b(ca|ny|tx|wa|ma|il|co)\b", l):
+    if re.search(r"\b(ca|ny|tx|wa|ma|il|co)\b", l):
         return "US"
     return ""
 
@@ -130,6 +134,10 @@ def infer_country_from_location(loc: str) -> str:
 def extract_skills(title: str, desc_plain: str) -> list[str]:
     text = f"{title}\n{desc_plain[:4000]}"
     found = list(dict.fromkeys(_KP_CI.extract_keywords(text) + _KP_CS.extract_keywords(text)))
+    if "Go" not in found and _GO_LANG_RE.search(text):
+        found.append("Go")
+    if "R" not in found and _R_LANG_RE.search(text):
+        found.append("R")
     return found[:20]
 
 
@@ -147,7 +155,7 @@ def infer_seniority(title: str) -> str:
         return "intern"
     if re.search(r"\b(vp|vice president|chief|cxo|cto|ceo|cfo|cpo|head of|director)\b", t):
         return "executive"
-    if re.search(r"\b(founding|staff|principal|distinguished|architect)\b", t):
+    if re.search(r"\b(founding|staff|principal|distinguished|architect|tech lead|team lead)\b", t):
         return "staff_lead"
     if re.search(r"\b(manager|lead|engineering manager)\b", t):
         return "manager"
@@ -217,14 +225,27 @@ def _jobs_match_domain(jobs: list[Any], domain: str, company_name: str) -> bool:
     return name_hits >= 1 and comp_match
 
 
-async def fetch_board_jobs_safe(ats_type: str, slug: str) -> list[Any]:
+@dataclass
+class FetchResult:
+    ok: bool
+    jobs: list[Any] = field(default_factory=list)
+    error: str = ""
+
+
+async def fetch_board_jobs_result(ats_type: str, slug: str) -> FetchResult:
     try:
         if not ScraperRegistry.has_scraper(ats_type):
-            return []
+            return FetchResult(ok=False, error=f"unsupported_ats:{ats_type}")
         scraper = get_scraper(ats_type, slug)
-        return await asyncio.wait_for(scraper.afetch(), timeout=10.0)
-    except Exception:
-        return []
+        jobs = await asyncio.wait_for(scraper.afetch(), timeout=12.0)
+        return FetchResult(ok=True, jobs=list(jobs or []))
+    except Exception as exc:
+        return FetchResult(ok=False, error=f"{type(exc).__name__}: {str(exc)[:140]}")
+
+
+async def fetch_board_jobs_safe(ats_type: str, slug: str) -> list[Any]:
+    res = await fetch_board_jobs_result(ats_type, slug)
+    return res.jobs
 
 
 def normalize_ats_jobs(jobs: list[Any], domain: str, ats_type: str, ats_slug: str) -> list[dict[str, Any]]:
@@ -492,7 +513,11 @@ async def detect_ats_deterministic(
 
     def _not_social_or_yc(u: str) -> bool:
         ul = (u or "").lower()
-        return bool(u) and not any(b in ul for b in ("ycombinator.com", "linkedin.com", "x.com", "twitter.com", "github.com"))
+        return (
+            bool(u)
+            and not any(b in ul for b in ("ycombinator.com", "linkedin.com", "x.com", "twitter.com", "github.com"))
+            and not re.search(r"/(?:recruiterfaq|recruiters?|faq|privacy|terms|pricing|login|signup)(?:/|$)", ul)
+        )
 
     for cp in fetched_careers:
         raw_cu = cp.get("url", "")

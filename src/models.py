@@ -1,4 +1,4 @@
-"""Strict Pydantic v2 schemas for Sub-Agents 1, 2, 3 (v3.3 SEO/AEO + Unified Socials)."""
+"""Strict Pydantic v2 schemas for Sub-Agents 1, 2, 3 (v4 SEO/AEO + Unified Socials)."""
 
 from __future__ import annotations
 
@@ -51,11 +51,11 @@ class StartupClassification(BaseModel):
     )
     ai_tier: AITierType
     business_model: str = Field(
-        default="B2B_SaaS",
+        default="",
         description="B2B_SaaS | Usage_Based_API | Developer_Platform | Marketplace | Fintech | Hardware | Consumer | Biotech",
     )
     pricing_model: PricingModelType = "unknown"
-    target_customer: str = Field(default="Businesses")
+    target_customer: str = Field(default="")
     description_enriched: str = Field(
         default="",
         description="Clear 2-4 sentence factual product overview in clean plain text",

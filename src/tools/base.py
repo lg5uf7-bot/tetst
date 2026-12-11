@@ -67,8 +67,9 @@ CREDENTIAL_SUFFIX_RE = re.compile(
 
 
 def clean_person_name(name: str) -> str:
-    """Strip clinical/academic suffixes so 'Caitlin Swift, Nurse Practitioner' == 'Caitlin Swift'."""
-    n = re.sub(r"\s+", " ", (name or "")).strip()
+    """Strip emojis and clinical/academic suffixes so 'Aidan Pratt 🥑' == 'Aidan Pratt'."""
+    n = re.sub(r"[\U00010000-\U0010ffff\u2600-\u27bf\ufe0f]+", "", (name or ""))
+    n = re.sub(r"\s+", " ", n).strip()
     n = CREDENTIAL_SUFFIX_RE.sub("", n).strip(" ,.-")
     return n
 
@@ -108,6 +109,39 @@ def clean_domain(url: str | None) -> str:
 def sha256_text(text: str) -> str:
     """Return a compact 24-char SHA-256 hex digest for content-change hashing."""
     return hashlib.sha256((text or "").encode("utf-8", errors="ignore")).hexdigest()[:24]
+
+
+BIOLINK_HOSTS = {
+    "linktr.ee",
+    "bio.link",
+    "bento.me",
+    "beacons.ai",
+    "lnk.bio",
+    "taplink.cc",
+    "hoo.be",
+    "stan.store",
+    "withkoji.com",
+    "solo.to",
+    "campsite.bio",
+    "zaap.bio",
+}
+
+
+def is_biolink_url(url: str | None) -> bool:
+    """Return True if URL points to a personal Linktree / bio-link aggregator page."""
+    if not url or not isinstance(url, str):
+        return False
+    u = url.strip()
+    if not u.lower().startswith("http"):
+        return False
+    parsed = urlparse(u)
+    host = (parsed.netloc or "").lower().split(":")[0]
+    if host.startswith("www."):
+        host = host[4:]
+    path = parsed.path.strip("/")
+    if not path:
+        return False
+    return host in BIOLINK_HOSTS or host.endswith(".carrd.co")
 
 
 def classify_social_url(url: Any, allow_personal: bool = False) -> tuple[str, str] | None:
@@ -155,14 +189,39 @@ def classify_social_url(url: Any, allow_personal: bool = False) -> tuple[str, st
         if seg and seg not in ("p", "reel", "explore", "accounts"):
             return ("instagram", f"https://instagram.com/{seg}")
         return None
-    if host == "tiktok.com" and path.startswith("@"):
-        return ("tiktok", u)
+    if host in ("tiktok.com", "m.tiktok.com"):
+        seg = segs[0].lower() if segs else ""
+        if seg.startswith("@") and len(seg) > 1:
+            return ("tiktok", f"https://www.tiktok.com/{seg}")
+        return None
+    if host in ("threads.net", "threads.com"):
+        seg = segs[0].lower() if segs else ""
+        if seg.startswith("@") and len(seg) > 1:
+            return ("threads", f"https://www.threads.net/{seg}")
+        return None
+    if host == "bsky.app" and len(segs) >= 2 and segs[0] == "profile":
+        return ("bluesky", f"https://bsky.app/profile/{segs[1]}")
+    if host in ("facebook.com", "fb.com"):
+        seg = segs[0].lower() if segs else ""
+        if seg and seg not in ("sharer", "share", "dialog", "groups", "events", "watch", "marketplace", "plugins"):
+            return ("facebook", f"https://www.facebook.com/{segs[0]}")
+        return None
     if host == "crunchbase.com" and path.startswith("organization/"):
         return ("crunchbase", u)
     if host == "wellfound.com" and path.startswith("company/"):
         return ("wellfound", u)
-    if host.endswith(".substack.com") and allow_personal:
-        return ("substack", u)
+    if allow_personal:
+        if host.endswith(".substack.com"):
+            return ("substack", u)
+        if host == "medium.com" and segs and segs[0].startswith("@"):
+            return ("medium", f"https://medium.com/{segs[0]}")
+        if host == "twitch.tv" and segs and segs[0].lower() not in ("directory", "videos", "downloads", "jobs"):
+            return ("twitch", f"https://www.twitch.tv/{segs[0].lower()}")
+        if is_biolink_url(u):
+            if segs and segs[0].lower() in ("s", "about", "privacy", "terms", "help", "blog", "pricing", "login", "signup", "register", "support", "trust"):
+                return None
+            key = "linktree" if host == "linktr.ee" else "biolink"
+            return (key, u)
     return None
 
 

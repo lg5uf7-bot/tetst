@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import time
 from typing import Any
 from urllib.parse import urljoin, urlparse
 
@@ -20,6 +21,7 @@ from .base import (
     clean_domain,
     clean_person_name,
     clean_plain_text,
+    is_biolink_url,
     sha256_text,
 )
 
@@ -331,6 +333,26 @@ class WebsiteMixin:
                 self.telemetry.record_tool_call("tinyfish_fetch", ok=False, msg=str(exc))
 
         try:
+            ctx_headers = {"Accept": "text/plain", "X-Retain-Images": "none", "X-Timeout": "20"}
+            if self.cfg.context_dev_api_key:
+                ctx_headers["Authorization"] = f"Bearer {self.cfg.context_dev_api_key}"
+            cr = await self.http.get(f"https://r.context.dev/{url}", headers=ctx_headers, timeout=22.0)
+            if cr.status_code == 429:
+                cr = await self.http.get(f"https://r.context.dev/{url}", headers=ctx_headers, timeout=22.0)
+            if cr.status_code == 200 and len(cr.text.strip()) > 150:
+                self.telemetry.record_tool_call("context_reader", ok=True)
+                return {
+                    "ok": True,
+                    "source": "context_reader",
+                    "url": url,
+                    "markdown": cr.text[:8000],
+                    "social_map": local.get("social_map", {}),
+                    "emails": local.get("emails", []),
+                }
+        except Exception:
+            pass
+
+        try:
             headers = {"Accept": "text/plain"}
             if self.cfg.jina_api_key:
                 headers["Authorization"] = f"Bearer {self.cfg.jina_api_key}"
@@ -364,3 +386,70 @@ class WebsiteMixin:
                 pass
 
         return local
+
+    async def fetch_biolink_socials(self, url: str, company_domain: str = "") -> dict[str, str]:
+        """Expand a Linktree / bio.link / bento.me / beacons.ai page and extract all personal social links."""
+        if not is_biolink_url(url):
+            return {}
+        try:
+            r = await self.curl.get(url, allow_redirects=True)
+            if r.status_code >= 400 or not r.content:
+                self.telemetry.record_tool_call("biolink", ok=False, msg=f"HTTP {r.status_code}")
+                return {}
+            html_str = r.content[:600_000].decode("utf-8", errors="ignore")
+        except Exception as exc:
+            self.telemetry.record_tool_call("biolink", ok=False, msg=str(exc))
+            return {}
+
+        socials: dict[str, str] = {}
+        try:
+            tree = LexborHTMLParser(html_str)
+            for a in tree.css("a[href]"):
+                href = (a.attributes.get("href") or "").strip()
+                if not href or href.startswith("#"):
+                    continue
+                if href.lower().startswith("mailto:"):
+                    em = href[7:].split("?")[0].strip().lower()
+                    if (
+                        EMAIL_RE.match(em)
+                        and em.split("@")[-1] not in BAD_EMAIL_DOMAINS
+                        and not em.startswith(BAD_EMAIL_PREFIXES)
+                    ):
+                        socials.setdefault("email", em)
+                    continue
+                abs_u = urljoin(str(r.url), href)
+                if is_biolink_url(abs_u):
+                    continue
+                cls = classify_social_url(abs_u, allow_personal=True)
+                if cls:
+                    socials.setdefault(cls[0], cls[1])
+                elif abs_u.startswith("http"):
+                    ldom = clean_domain(abs_u)
+                    if ldom and (not company_domain or ldom != company_domain):
+                        if not any(b in ldom for b in ("linktr.ee", "bio.link", "bento.me", "beacons.ai", "cookie", "privacy", "terms", "sentry.io", "w3.org")):
+                            socials.setdefault("portfolio", abs_u.split("#")[0].rstrip("/"))
+        except Exception:
+            pass
+
+        # Also scan embedded JSON/text (e.g. Linktree __NEXT_DATA__) for social URLs
+        for raw_u in re.findall(r"https?://[^\s\"'<>\\]+", html_str[:250_000]):
+            if is_biolink_url(raw_u):
+                continue
+            cls = classify_social_url(raw_u, allow_personal=True)
+            if cls:
+                socials.setdefault(cls[0], cls[1])
+
+        if "email" not in socials:
+            for em in EMAIL_RE.findall(html_str[:120_000]):
+                eml = em.lower()
+                if (
+                    eml.split("@")[-1] not in BAD_EMAIL_DOMAINS
+                    and not eml.startswith(BAD_EMAIL_PREFIXES)
+                    and not eml.endswith((".png", ".jpg", ".svg", ".webp"))
+                ):
+                    socials.setdefault("email", eml)
+                    break
+
+        self.telemetry.record_tool_call("biolink", ok=True)
+        return socials
+

@@ -35,20 +35,27 @@ class SupabaseREST:
         select: str = "*",
         filters: dict[str, str] | None = None,
         page_size: int = 1000,
+        order: str | None = None,
+        max_rows: int | None = None,
     ) -> list[dict[str, Any]]:
         rows: list[dict[str, Any]] = []
         offset = 0
         while True:
-            params: dict[str, str] = {"select": select, "limit": str(page_size), "offset": str(offset)}
+            step = min(page_size, max_rows - len(rows)) if max_rows is not None else page_size
+            if step <= 0:
+                break
+            params: dict[str, str] = {"select": select, "limit": str(step), "offset": str(offset)}
+            if order:
+                params["order"] = order
             if filters:
                 params.update(filters)
             r = self.client.get(f"{self.rest_url}/{table}", params=params)
             r.raise_for_status()
             batch = r.json()
             rows.extend(batch)
-            if len(batch) < page_size:
+            if len(batch) < step or (max_rows is not None and len(rows) >= max_rows):
                 break
-            offset += page_size
+            offset += step
         return rows
 
     def upsert_batch(
@@ -90,6 +97,25 @@ class SupabaseREST:
         r = self.client.patch(f"{self.rest_url}/{table}", params=filters, headers=headers, json=payload)
         if r.status_code >= 400:
             raise RuntimeError(f"Patch {table} failed ({r.status_code}): {r.text[:600]}")
+
+    def patch_in(
+        self,
+        table: str,
+        col: str,
+        values: list[str],
+        payload: dict[str, Any],
+        extra_filters: dict[str, str] | None = None,
+        chunk_size: int = 150,
+    ) -> None:
+        if not values:
+            return
+        for i in range(0, len(values), chunk_size):
+            chunk = values[i : i + chunk_size]
+            escaped = ",".join(f'"{v.replace(chr(34), "")}"' for v in chunk)
+            filters = {col: f"in.({escaped})"}
+            if extra_filters:
+                filters.update(extra_filters)
+            self.patch(table, filters, payload)
 
     def start_run(self, workflow_name: str) -> str | None:
         run_id = os.environ.get("GITHUB_RUN_ID")

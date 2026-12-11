@@ -21,23 +21,42 @@ litellm.suppress_debug_info = True
 _CACHED_ROUTER: tuple[Router | None, list[str]] | None = None
 
 
+def _env(key: str, default: str = "") -> str:
+    return os.getenv(key, default).strip()
+
+
 @dataclass(frozen=True)
 class Settings:
-    gemini_api_key: str = os.getenv("GEMINI_API_KEY", "").strip()
-    gemini_model: str = os.getenv("GEMINI_MODEL", "").strip()
-    openrouter_api_key: str = os.getenv("OPENROUTER_API_KEY", "").strip()
-    openrouter_model: str = os.getenv("OPENROUTER_MODEL", "").strip()
+    gemini_api_key: str = field(default_factory=lambda: _env("GEMINI_API_KEY"))
+    gemini_model: str = field(default_factory=lambda: _env("GEMINI_MODEL"))
+    openrouter_api_key: str = field(default_factory=lambda: _env("OPENROUTER_API_KEY"))
+    openrouter_model: str = field(default_factory=lambda: _env("OPENROUTER_MODEL"))
 
-    supabase_url: str = os.getenv("SUPABASE_URL", "").strip()
-    supabase_service_role_key: str = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "").strip()
+    supabase_url: str = field(default_factory=lambda: _env("SUPABASE_URL"))
+    supabase_service_role_key: str = field(default_factory=lambda: _env("SUPABASE_SERVICE_ROLE_KEY"))
 
-    tinyfish_api_key: str = os.getenv("TINYFISH_API_KEY", "").strip()
-    monid_api_key: str = os.getenv("MONID_API_KEY", "").strip()
-    tavily_api_key: str = os.getenv("TAVILY_API_KEY", "").strip()
-    firecrawl_api_key: str = os.getenv("FIRECRAWL_API_KEY", "").strip()
-    jina_api_key: str = os.getenv("JINA_API_KEY", "").strip()
-    serper_api_key: str = os.getenv("SERPER_API_KEY", "").strip()
-    github_token: str = os.getenv("GITHUB_TOKEN", "").strip()
+    tinyfish_api_key: str = field(default_factory=lambda: _env("TINYFISH_API_KEY"))
+    monid_api_key: str = field(default_factory=lambda: _env("MONID_API_KEY"))
+    tavily_api_key: str = field(default_factory=lambda: _env("TAVILY_API_KEY"))
+    firecrawl_api_key: str = field(default_factory=lambda: _env("FIRECRAWL_API_KEY"))
+    jina_api_key: str = field(default_factory=lambda: _env("JINA_API_KEY"))
+    context_dev_api_key: str = field(default_factory=lambda: _env("CONTEXT_DEV_API_KEY"))
+    serper_api_key: str = field(default_factory=lambda: _env("SERPER_API_KEY"))
+    github_token: str = field(default_factory=lambda: _env("GITHUB_TOKEN"))
+
+    # Alerting & Reporting (Notion Databases/Pages + Telegram + Optional Linear)
+    telegram_bot_token: str = field(default_factory=lambda: _env("TELEGRAM_BOT_TOKEN"))
+    telegram_chat_id: str = field(default_factory=lambda: _env("TELEGRAM_CHAT_ID"))
+    notion_api_key: str = field(default_factory=lambda: _env("NOTION_API_KEY"))
+    notion_database_id: str = field(default_factory=lambda: _env("NOTION_DATABASE_ID"))
+    notion_parent_page_id: str = field(default_factory=lambda: _env("NOTION_PARENT_PAGE_ID"))
+    linear_api_key: str = field(default_factory=lambda: _env("LINEAR_API_KEY"))
+    linear_project_id: str = field(default_factory=lambda: _env("LINEAR_PROJECT_ID"))
+    linear_team_id: str = field(default_factory=lambda: _env("LINEAR_TEAM_ID"))
+    linear_issue_id: str = field(default_factory=lambda: _env("LINEAR_ISSUE_ID"))
+    linear_parent_document_id: str = field(default_factory=lambda: _env("LINEAR_PARENT_DOCUMENT_ID"))
+    linear_template_document_id: str = field(default_factory=lambda: _env("LINEAR_TEMPLATE_DOCUMENT_ID"))
+    linear_template_path: str = field(default_factory=lambda: _env("LINEAR_TEMPLATE_PATH", "templates/linear_run_report.md"))
 
 
 @dataclass
@@ -70,12 +89,10 @@ class RunTelemetry:
             {"calls": 0, "prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0, "errors": 0, "rate_limits": 0, "timeouts": 0},
         )
 
-    def record_llm_ok(
+    def record_llm_usage(
         self, model: str, prompt_tokens: int = 0, completion_tokens: int = 0, total_tokens: int = 0
     ) -> None:
-        self.llm_ok += 1
         m = (model or "unknown").split("/")[-1][:45]
-        self.models_used[m] = self.models_used.get(m, 0) + 1
         b = self._model_bucket(m)
         b["calls"] += 1
         b["prompt_tokens"] += int(prompt_tokens or 0)
@@ -85,6 +102,15 @@ class RunTelemetry:
         self.prompt_tokens_total += int(prompt_tokens or 0)
         self.completion_tokens_total += int(completion_tokens or 0)
         self.total_tokens += tot
+
+    def record_llm_ok(
+        self, model: str, prompt_tokens: int = 0, completion_tokens: int = 0, total_tokens: int = 0
+    ) -> None:
+        self.llm_ok += 1
+        m = (model or "unknown").split("/")[-1][:45]
+        self.models_used[m] = self.models_used.get(m, 0) + 1
+        if prompt_tokens or completion_tokens or total_tokens:
+            self.record_llm_usage(model, prompt_tokens, completion_tokens, total_tokens)
 
     def record_llm_retry(self, kind: str, model: str = "") -> None:
         if kind == "rate_limit":

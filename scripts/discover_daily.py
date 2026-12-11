@@ -1,4 +1,4 @@
-"""System 1: Daily Discovery & LiteLLM Specialist Sub-Agent Enrichment Pipeline (v3.3).
+"""System 1: Daily Discovery & LiteLLM Specialist Sub-Agent Enrichment Pipeline (v4).
 
 Usage:
   python scripts/discover_daily.py --limit 20 --hiring-only
@@ -26,7 +26,9 @@ from src.agents import (
 )
 from src.ats_engine import detect_ats_deterministic, normalize_ats_jobs
 from src.config import RunTelemetry, build_litellm_router, get_settings
-from src.tools import FreeToolkit, clean_domain, clean_plain_text, sha256_text
+from src.guardrails import compute_content_hash
+from src.notifications import dispatch_run_notifications
+from src.tools import BAD_EMAIL_PREFIXES, FreeToolkit, clean_domain, clean_plain_text
 from src.supabase_client import SupabaseREST
 
 
@@ -187,8 +189,11 @@ async def process_single_startup(
 
         now_dt = datetime.now(timezone.utc)
         now_iso = now_dt.isoformat()
-        chash = sha256_text(
-            f"{seed['one_liner']}|{seed['description']}|{home_data.get('content_hash', '')}|{len(seed_people)}"
+        chash = compute_content_hash(
+            one_liner=seed["one_liner"],
+            description=seed["description"],
+            main_text=home_data.get("markdown", ""),
+            yc_founders=yc_dp.get("founders") or [],
         )
 
         startup_sources = ["yc_oss"]
@@ -210,12 +215,16 @@ async def process_single_startup(
         full_description = clean_plain_text(seed["description"] or classified.description_enriched or seed["one_liner"])
         is_oss = bool(classified.is_open_source)
         gh_url = _ne(gh_data.get("github_url") or (classified.social_links or {}).get("github", ""))
-        dom_root = re.sub(r"[^a-z0-9]", "", domain.split(".")[0].lower())
         merged_emails = [
-            em
+            em.lower()
             for em in dict.fromkeys((classified.contact_emails or []) + site_emails)
-            if em.split("@")[-1].lower() == "gmail.com"
-            or (dom_root and (dom_root in re.sub(r"[^a-z0-9]", "", em.split("@")[-1].split(".")[0].lower()) or re.sub(r"[^a-z0-9]", "", em.split("@")[-1].split(".")[0].lower()) in dom_root))
+            if "@" in em
+            and not em.lower().startswith(BAD_EMAIL_PREFIXES)
+            and (
+                em.split("@")[-1].lower() == "gmail.com"
+                or em.split("@")[-1].lower() == domain
+                or em.split("@")[-1].lower().endswith(f".{domain}")
+            )
         ][:8]
 
         startup_row = {
@@ -350,6 +359,7 @@ async def run_discovery(
     hiring_only: bool,
 ) -> None:
     t0 = time.time()
+    started_at_iso = datetime.now(timezone.utc).isoformat()
     cfg = get_settings()
     telemetry = RunTelemetry()
     router, chain_labels = build_litellm_router(cfg)
@@ -364,6 +374,14 @@ async def run_discovery(
     toolkit = FreeToolkit(cfg, telemetry=telemetry)
     db = SupabaseREST(cfg.supabase_url, cfg.supabase_service_role_key)
     db_run_id = db.start_run("discover_daily")
+
+    selected_count = 0
+    total_startups = 0
+    total_founders = 0
+    total_jobs = 0
+    total_reviews = 0
+    total_boards = 0
+    failed_domains: list[str] = []
 
     try:
         print("[1/3] Fetching YC seed catalog (yc-oss)...")
@@ -395,50 +413,77 @@ async def run_discovery(
                 pool.sort(key=lambda r: _batch_sort_key(r)[1], reverse=True)
             selected = pool[:limit]
 
-        print(f"[2/3] Running LiteLLM Sub-Agents + ats-scrapers on {len(selected)} startups (sort={sort_by}, hiring_only={hiring_only})...")
+        selected_count = len(selected)
+        print(f"[2/3] Running LiteLLM Sub-Agents + ats-scrapers on {selected_count} startups (sort={sort_by}, hiring_only={hiring_only})...")
         sem = asyncio.Semaphore(1)
-        results = await asyncio.gather(*(process_single_startup(sem, toolkit, r) for r in selected))
+        ok_results: list[dict[str, Any]] = []
 
-        ok_results = [x for x in results if "startup" in x]
-        failed_domains = [x["failed_domain"] for x in results if "failed_domain" in x]
-        startups = [x["startup"] for x in ok_results]
-        founders = [f for x in ok_results for f in x["founders"]]
-        jobs = [j for x in ok_results for j in x["jobs"]]
-        reviews = [rv for x in ok_results for rv in x["reviews"]]
-        snapshots = [x["snapshot"] for x in ok_results]
+        for idx, row in enumerate(selected, 1):
+            if idx > 1 and (time.time() - t0) > 1440.0:
+                print(f"[budget] Stopping before startup {idx}/{selected_count} to preserve completed rows before workflow timeout.")
+                break
+            res = await process_single_startup(sem, toolkit, row)
+            if "startup" in res:
+                db.upsert_batch("startups", [res["startup"]], on_conflict="domain")
+                db.upsert_batch("founders", res["founders"], on_conflict="startup_domain,name_key")
+                db.upsert_batch("jobs", res["jobs"], on_conflict="global_id")
+                db.upsert_batch("ats_review_queue", res["reviews"], on_conflict="startup_domain,candidate_ats,candidate_slug")
+                db.upsert_batch("source_snapshots", [res["snapshot"]], on_conflict="entity_type,entity_id,source_name")
+                ok_results.append(res)
+                total_startups += 1
+                total_founders += len(res["founders"])
+                total_jobs += len(res["jobs"])
+                total_reviews += len(res["reviews"])
+                if res["startup"].get("ats_provider"):
+                    total_boards += 1
+            elif "failed_domain" in res:
+                failed_domains.append(res["failed_domain"])
 
         summary = telemetry.summary()
         if failed_domains:
             summary = f"skipped_failed={failed_domains[:10]} | {summary}"[:900]
         run_status = "success"
-        if len(selected) > 0 and len(ok_results) == 0:
+        if selected_count > 0 and len(ok_results) == 0:
             run_status = "failed"
         elif failed_domains or telemetry.llm_failed > 0 or telemetry.tool_errors:
             run_status = "partial_failure"
 
         print(
             f"[3/3] Done in {time.time() - t0:.1f}s -> status={run_status} | "
-            f"{len(startups)}/{len(selected)} startups | {len(founders)} founders | {len(jobs)} jobs | {len(reviews)} review_queue"
+            f"{total_startups}/{selected_count} startups | {total_founders} founders | {total_jobs} jobs | {total_reviews} review_queue"
         )
         print(f"[telemetry] {summary}")
 
         report_dict = telemetry.to_report_dict()
 
-        db.upsert_batch("startups", startups, on_conflict="domain")
-        db.upsert_batch("founders", founders, on_conflict="startup_domain,name_key")
-        db.upsert_batch("jobs", jobs, on_conflict="global_id")
-        db.upsert_batch("ats_review_queue", reviews, on_conflict="startup_domain,candidate_ats,candidate_slug")
-        db.upsert_batch("source_snapshots", snapshots, on_conflict="entity_type,entity_id,source_name")
         db.finish_run(
             db_run_id,
             t0,
             run_status,
-            startups_synced=len(startups),
-            founders_synced=len(founders),
-            boards_polled=sum(1 for s in startups if s.get("ats_provider")),
-            jobs_opened=len(jobs),
+            startups_synced=total_startups,
+            founders_synced=total_founders,
+            boards_polled=total_boards,
+            jobs_opened=total_jobs,
             notes=summary,
             run_report=report_dict,
+        )
+
+        await dispatch_run_notifications(
+            cfg=cfg,
+            workflow_name="discover_daily",
+            status=run_status,
+            started_ts=t0,
+            started_at_iso=started_at_iso,
+            telemetry=telemetry,
+            metrics={
+                "startups_target": selected_count,
+                "startups_synced": total_startups,
+                "startups_failed": len(failed_domains),
+                "founders_synced": total_founders,
+                "boards_polled": total_boards,
+                "jobs_opened": total_jobs,
+                "review_queue": total_reviews,
+            },
         )
 
         if run_status == "failed":
@@ -451,6 +496,25 @@ async def run_discovery(
             notes=f"{type(exc).__name__}: {str(exc)[:300]} | {telemetry.summary()}"[:900],
             run_report=telemetry.to_report_dict(),
         )
+        if "All LLM calls failed" not in str(exc):
+            await dispatch_run_notifications(
+                cfg=cfg,
+                workflow_name="discover_daily",
+                status="failed",
+                started_ts=t0,
+                started_at_iso=started_at_iso,
+                telemetry=telemetry,
+                metrics={
+                    "startups_target": selected_count,
+                    "startups_synced": total_startups,
+                    "startups_failed": len(failed_domains),
+                    "founders_synced": total_founders,
+                    "boards_polled": total_boards,
+                    "jobs_opened": total_jobs,
+                    "review_queue": total_reviews,
+                },
+                fatal_error=f"{type(exc).__name__}: {str(exc)[:240]}",
+            )
         raise
     finally:
         await toolkit.aclose()

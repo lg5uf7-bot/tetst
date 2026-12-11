@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from .base import clean_plain_text
@@ -15,7 +16,7 @@ class XProfileMixin:
         if not handle_or_url:
             return {}
         handle = handle_or_url.rstrip("/").split("/")[-1].lstrip("@").split("?")[0].strip().lower()
-        if not handle:
+        if not handle or not re.fullmatch(r"[a-z0-9_]{1,15}", handle):
             return {}
         if handle in self._x_cache:
             return self._x_cache[handle]
@@ -55,12 +56,10 @@ class XProfileMixin:
                         "recent_posts": posts,
                     }
                     self.telemetry.record_tool_call("mdfromx", ok=True)
-            elif r.status_code not in (404,):
+            elif r.status_code not in (404, 429, 502, 503, 504):
                 self.telemetry.record_tool_call("mdfromx", ok=False, msg=f"@{handle} HTTP {r.status_code}")
-            else:
-                self.telemetry.record_tool_call("mdfromx", ok=False, msg=f"@{handle} 404")
-        except Exception as exc:
-            self.telemetry.record_tool_call("mdfromx", ok=False, msg=f"@{handle} {exc}")
+        except Exception:
+            pass
 
         if not out:
             try:

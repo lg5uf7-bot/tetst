@@ -1,18 +1,18 @@
 name: "02 - Refresh Due (System 2: Zero-LLM Jobs + Hash-Gated Stale)"
 
 concurrency:
-  group: startup-jobs-v3-supabase-write
+  group: startup-jobs-v4-supabase-write
   cancel-in-progress: false
 
 on:
   schedule:
-    - cron: "0 */12 * * *" # Jobs refresh every 12h (0 LLM calls)
+    - cron: "0 18 * * *" # Runs once daily at 18:00 UTC (12h offset from System 1 at 06:00 UTC)
   workflow_dispatch:
     inputs:
       run_stale:
-        description: "Also run hash-gated startup/founder refresh (true/false)"
+        description: "Run hash-gated startup/founder refresh (true/false)"
         required: false
-        default: "false"
+        default: "true"
 
 jobs:
   refresh:
@@ -29,7 +29,7 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
-      - name: Refresh Due Jobs (0 LLM) & Optional Stale Check
+      - name: Refresh Due Jobs & Hash-Gated Stale Check
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
@@ -37,10 +37,28 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           TINYFISH_API_KEY: ${{ secrets.TINYFISH_API_KEY }}
           MONID_API_KEY: ${{ secrets.MONID_API_KEY }}
+          TAVILY_API_KEY: ${{ secrets.TAVILY_API_KEY }}
+          FIRECRAWL_API_KEY: ${{ secrets.FIRECRAWL_API_KEY }}
+          JINA_API_KEY: ${{ secrets.JINA_API_KEY }}
+          CONTEXT_DEV_API_KEY: ${{ secrets.CONTEXT_DEV_API_KEY }}
+          SERPER_API_KEY: ${{ secrets.SERPER_API_KEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          NOTION_API_KEY: ${{ secrets.NOTION_API_KEY }}
+          NOTION_DATABASE_ID: ${{ secrets.NOTION_DATABASE_ID }}
+          NOTION_PARENT_PAGE_ID: ${{ secrets.NOTION_PARENT_PAGE_ID }}
+          LINEAR_API_KEY: ${{ secrets.LINEAR_API_KEY }}
+          LINEAR_PROJECT_ID: ${{ secrets.LINEAR_PROJECT_ID }}
+          LINEAR_TEAM_ID: ${{ secrets.LINEAR_TEAM_ID }}
+          LINEAR_ISSUE_ID: ${{ secrets.LINEAR_ISSUE_ID }}
+          LINEAR_PARENT_DOCUMENT_ID: ${{ secrets.LINEAR_PARENT_DOCUMENT_ID }}
+          LINEAR_TEMPLATE_DOCUMENT_ID: ${{ secrets.LINEAR_TEMPLATE_DOCUMENT_ID }}
+          LINEAR_TEMPLATE_PATH: ${{ vars.LINEAR_TEMPLATE_PATH || 'templates/linear_run_report.md' }}
+          RUN_STALE: ${{ github.event.inputs.run_stale || 'true' }}
         run: |
-          if [ "${{ github.event.inputs.run_stale }}" = "true" ] || [ "$(date +%u)" = "7" ]; then
-            python scripts/refresh_due.py --jobs --stale
+          if [ "$RUN_STALE" = "true" ]; then
+            python scripts/refresh_due.py --jobs --jobs-limit 400 --stale
           else
-            python scripts/refresh_due.py --jobs
+            python scripts/refresh_due.py --jobs --jobs-limit 400
           fi

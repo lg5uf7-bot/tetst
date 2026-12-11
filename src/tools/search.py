@@ -88,33 +88,92 @@ class SearchMixin:
             except Exception:
                 pass
 
-        if time.time() < getattr(self, "_ddg_cooldown_until", 0.0):
-            return []
+        if time.time() >= getattr(self, "_ddg_cooldown_until", 0.0):
+            try:
+                def _run_ddg() -> list[dict[str, str]]:
+                    rows = DDGS(timeout=6).text(query, max_results=num)
+                    return [
+                        {"title": str(x.get("title") or ""), "url": str(x.get("href") or ""), "snippet": str(x.get("body") or "")}
+                        for x in (rows or [])
+                    ]
+
+                out = await asyncio.wait_for(asyncio.to_thread(_run_ddg), timeout=7.5)
+                self._ddg_consec_fails = 0
+                self.telemetry.record_tool_call("ddgs", ok=bool(out))
+                if out:
+                    self._search_cache[qkey] = out
+                    return out
+            except Exception as exc:
+                self._ddg_consec_fails = getattr(self, "_ddg_consec_fails", 0) + 1
+                if self._ddg_consec_fails >= 3:
+                    self._ddg_cooldown_until = time.time() + 45.0
+                if "no results found" not in str(exc).lower():
+                    self.telemetry.record_tool_call("ddgs", ok=False, msg=str(exc))
+                else:
+                    self.telemetry.record_tool_call("ddgs", ok=True)
 
         try:
-            def _run_ddg() -> list[dict[str, str]]:
-                rows = DDGS(timeout=6).text(query, max_results=num)
-                return [
-                    {"title": str(x.get("title") or ""), "url": str(x.get("href") or ""), "snippet": str(x.get("body") or "")}
-                    for x in (rows or [])
-                ]
-
-            out = await asyncio.wait_for(asyncio.to_thread(_run_ddg), timeout=7.5)
-            self._ddg_consec_fails = 0
-            self.telemetry.record_tool_call("ddgs", ok=bool(out))
-            if out:
-                self._search_cache[qkey] = out
-                return out
-        except Exception as exc:
-            self._ddg_consec_fails = getattr(self, "_ddg_consec_fails", 0) + 1
-            if self._ddg_consec_fails >= 3:
-                self._ddg_cooldown_until = time.time() + 45.0
-            if "no results found" not in str(exc).lower():
-                self.telemetry.record_tool_call("ddgs", ok=False, msg=str(exc))
-            else:
-                self.telemetry.record_tool_call("ddgs", ok=True)
+            ctx_headers = {"Accept": "application/json"}
+            if self.cfg.context_dev_api_key:
+                ctx_headers["Authorization"] = f"Bearer {self.cfg.context_dev_api_key}"
+            ctx_params = {"q": query, "num": min(max(1, num), 10)}
+            cr = await self.http.get(
+                "https://s.context.dev/",
+                headers=ctx_headers,
+                params=ctx_params,
+                timeout=15.0,
+            )
+            if cr.status_code == 429:
+                cr = await self.http.get(
+                    "https://s.context.dev/",
+                    headers=ctx_headers,
+                    params=ctx_params,
+                    timeout=15.0,
+                )
+            if cr.status_code == 200:
+                payload = cr.json()
+                rows = payload.get("data") or payload.get("results") or []
+                if rows:
+                    self.telemetry.record_tool_call("context_search", ok=True)
+                    out = [
+                        {
+                            "title": str(x.get("title") or ""),
+                            "url": str(x.get("url") or ""),
+                            "snippet": str(x.get("description") or x.get("snippet") or "")[:300],
+                        }
+                        for x in rows[:num]
+                    ]
+                    self._search_cache[qkey] = out
+                    return out
+        except Exception:
+            pass
 
         return []
+
+    async def fetch_hn_context(self, name: str, domain: str) -> list[dict[str, Any]]:
+        hits: list[dict[str, Any]] = []
+        for q in (domain, f'"Launch HN" "{name}"'):
+            if not q.strip():
+                continue
+            try:
+                r = await self.http.get(
+                    "https://hn.algolia.com/api/v1/search",
+                    params={"query": q, "tags": "story", "hitsPerPage": 3},
+                    timeout=8.0,
+                )
+                if r.status_code == 200:
+                    for h in r.json().get("hits") or []:
+                        title = str(h.get("title") or "").strip()
+                        url = str(h.get("url") or f"https://news.ycombinator.com/item?id={h.get('objectID', '')}")
+                        txt = str(h.get("story_text") or "")[:500]
+                        if title and (domain.lower() in url.lower() or name.lower() in title.lower()):
+                            hits.append({"title": title, "url": url, "text": txt, "points": int(h.get("points") or 0)})
+                    if hits:
+                        self.telemetry.record_tool_call("hn_algolia", ok=True)
+                        break
+            except Exception:
+                pass
+        return hits[:3]
 
     async def monid_linkedin_search(self, company_name: str, title: str = "Founder CEO") -> list[dict[str, Any]]:
         """Optional Monid LinkedIn people-search endpoint."""

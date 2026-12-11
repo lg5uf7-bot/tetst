@@ -1,7 +1,7 @@
 name: "01 - Discover Daily (System 1: Startups + Sub-Agents + ATS)"
 
 concurrency:
-  group: startup-jobs-v3-supabase-write
+  group: startup-jobs-v4-supabase-write
   cancel-in-progress: false
 
 on:
@@ -52,14 +52,31 @@ jobs:
           TAVILY_API_KEY: ${{ secrets.TAVILY_API_KEY }}
           FIRECRAWL_API_KEY: ${{ secrets.FIRECRAWL_API_KEY }}
           JINA_API_KEY: ${{ secrets.JINA_API_KEY }}
+          CONTEXT_DEV_API_KEY: ${{ secrets.CONTEXT_DEV_API_KEY }}
           SERPER_API_KEY: ${{ secrets.SERPER_API_KEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          NOTION_API_KEY: ${{ secrets.NOTION_API_KEY }}
+          NOTION_DATABASE_ID: ${{ secrets.NOTION_DATABASE_ID }}
+          NOTION_PARENT_PAGE_ID: ${{ secrets.NOTION_PARENT_PAGE_ID }}
+          LINEAR_API_KEY: ${{ secrets.LINEAR_API_KEY }}
+          LINEAR_PROJECT_ID: ${{ secrets.LINEAR_PROJECT_ID }}
+          LINEAR_TEAM_ID: ${{ secrets.LINEAR_TEAM_ID }}
+          LINEAR_ISSUE_ID: ${{ secrets.LINEAR_ISSUE_ID }}
+          LINEAR_PARENT_DOCUMENT_ID: ${{ secrets.LINEAR_PARENT_DOCUMENT_ID }}
+          LINEAR_TEMPLATE_DOCUMENT_ID: ${{ secrets.LINEAR_TEMPLATE_DOCUMENT_ID }}
+          LINEAR_TEMPLATE_PATH: ${{ vars.LINEAR_TEMPLATE_PATH || 'templates/linear_run_report.md' }}
+          INPUT_LIMIT: ${{ github.event.inputs.limit || '20' }}
+          INPUT_SORT: ${{ github.event.inputs.sort || 'hiring_newest' }}
+          INPUT_HIRING_ONLY: ${{ github.event.inputs.hiring_only || 'false' }}
+          INPUT_SLUGS: ${{ github.event.inputs.slugs || '' }}
         run: |
-          ARGS="--limit ${{ github.event.inputs.limit || '20' }} --sort ${{ github.event.inputs.sort || 'hiring_newest' }}"
-          if [ "${{ github.event.inputs.hiring_only }}" = "true" ]; then
-            ARGS="$ARGS --hiring-only"
+          ARGS=(--limit "$INPUT_LIMIT" --sort "$INPUT_SORT")
+          if [ "$INPUT_HIRING_ONLY" = "true" ]; then
+            ARGS+=(--hiring-only)
           fi
-          if [ -n "${{ github.event.inputs.slugs }}" ]; then
-            ARGS="$ARGS --slugs ${{ github.event.inputs.slugs }}"
+          if [ -n "$INPUT_SLUGS" ]; then
+            ARGS+=(--slugs "$INPUT_SLUGS")
           fi
-          python scripts/discover_daily.py $ARGS
+          python scripts/discover_daily.py "${ARGS[@]}"

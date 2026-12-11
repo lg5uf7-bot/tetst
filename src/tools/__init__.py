@@ -16,6 +16,7 @@ from .base import (
     clean_domain,
     clean_person_name,
     clean_plain_text,
+    is_biolink_url,
     sha256_text,
 )
 from .github import GitHubMixin
@@ -52,10 +53,11 @@ class FreeToolkit(
             li_url = p.get("linkedin_url") or smap.get("linkedin", "")
             li_slug = li_url.rstrip("/").split("/")[-1] if "/in/" in li_url else ""
 
-            async def _do_li_avatar() -> str:
-                if not li_slug:
+            async def _probe_unavatar(platform: str, handle: str) -> str:
+                h = (handle or "").strip().lstrip("@")
+                if not h:
                     return ""
-                cand = f"https://unavatar.io/linkedin/{li_slug}?fallback=false"
+                cand = f"https://unavatar.io/{platform}/{h}?fallback=false"
                 try:
                     r = await self.http.get(cand, follow_redirects=True, timeout=6.0)
                     ctype = (r.headers.get("content-type") or "").lower()
@@ -64,6 +66,9 @@ class FreeToolkit(
                 except Exception:
                     pass
                 return ""
+
+            async def _do_li_avatar() -> str:
+                return await _probe_unavatar("linkedin", li_slug) if li_slug else ""
 
             async def _do_x() -> dict[str, Any]:
                 return await self.fetch_x_profile(x_url) if x_url else {}
@@ -131,8 +136,43 @@ class FreeToolkit(
                 if "tinysearch_linkedin" not in used:
                     used.append("tinysearch_linkedin")
 
+            # Expand any Linktree / bio-link hub discovered in founder X bio, GitHub blog, or seed socials
+            biolink_candidates: list[str] = []
+            for cand_u in (
+                smap.get("linktree"),
+                smap.get("biolink"),
+                smap.get("portfolio"),
+                p.get("website"),
+                xp.get("website") if xp else "",
+                gh.get("blog") if gh else "",
+            ):
+                if isinstance(cand_u, str) and is_biolink_url(cand_u) and cand_u not in biolink_candidates:
+                    biolink_candidates.append(cand_u)
+            for bu in biolink_candidates[:2]:
+                bio_socials = await self.fetch_biolink_socials(bu, company_domain=domain)
+                if bio_socials:
+                    for bk, bv in bio_socials.items():
+                        smap.setdefault(bk, bv)
+                    if bio_socials.get("linkedin") and not p.get("linkedin_url"):
+                        p["linkedin_url"] = bio_socials["linkedin"]
+                        li_url = bio_socials["linkedin"]
+                        if not li_av and "/in/" in li_url:
+                            li_av = await _probe_unavatar("linkedin", li_url.rstrip("/").split("/")[-1])
+                    if bio_socials.get("x") and not p.get("twitter_url"):
+                        p["twitter_url"] = bio_socials["x"]
+                    if "biolink" not in used:
+                        used.append("biolink")
+
             xh = (smap.get("x") or "").rstrip("/").split("/")[-1].lstrip("@")
             ghh = (smap.get("github") or "").rstrip("/").split("/")[-1].lstrip("@")
+            tkh = (smap.get("tiktok") or "").rstrip("/").split("/")[-1].lstrip("@")
+            yth = ""
+            yt_u = str(smap.get("youtube") or "").rstrip("/")
+            if "/@" in yt_u:
+                yth = yt_u.split("/@")[-1].split("/")[0].lstrip("@")
+            elif any(seg in yt_u for seg in ("/c/", "/user/")):
+                yth = yt_u.split("/")[-1].lstrip("@")
+
             x_av = (xp.get("avatar_url") if xp else "") or (f"https://unavatar.io/x/{xh}" if xh else "")
             gh_av = (gh.get("avatar_url") if gh else "") or (f"https://github.com/{ghh}.png" if ghh else "")
             if li_av:
@@ -142,12 +182,21 @@ class FreeToolkit(
                 p["avatar_url"] = x_av
             elif gh_av:
                 p["avatar_url"] = gh_av
-            elif p.get("yc_avatar_url"):
-                p["avatar_url"] = p["yc_avatar_url"]
-                if "yc_avatar" not in used:
-                    used.append("yc_avatar")
             else:
-                p["avatar_url"] = ""
+                tk_av = await _probe_unavatar("tiktok", tkh) if tkh else ""
+                if tk_av:
+                    p["avatar_url"] = tk_av
+                else:
+                    yt_av = await _probe_unavatar("youtube", yth) if yth else ""
+                    if yt_av:
+                        p["avatar_url"] = yt_av
+                    elif p.get("yc_avatar_url"):
+                        p["avatar_url"] = p["yc_avatar_url"]
+                        if "yc_avatar" not in used:
+                            used.append("yc_avatar")
+                    else:
+                        p["avatar_url"] = ""
+            p["_avatar_probed"] = True
 
         await asyncio.gather(*(_hydrate_one(p) for p in seed_people[:4]))
         return used
@@ -173,5 +222,6 @@ __all__ = [
     "clean_domain",
     "clean_person_name",
     "clean_plain_text",
+    "is_biolink_url",
     "sha256_text",
 ]
