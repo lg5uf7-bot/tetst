@@ -1,0 +1,79 @@
+{
+  "test_name": "test5_750",
+  "run_id": "test5_750_20261214T132836Z",
+  "companies_count": 750,
+  "workers": 12,
+  "run_exa": false,
+  "total_duration_s": 200.8,
+  "throughput_companies_per_min": 224.1,
+  "avg_ms_per_company": 267.73,
+  "latency_ms": {
+    "median": 621.96,
+    "p90": 6333.73,
+    "p95": 15203.24,
+    "max": 66354.11
+  },
+  "decisions": {
+    "APPROVED": 524,
+    "QUARANTINED": 184,
+    "REJECTED": 42
+  },
+  "verification_statuses": {
+    "VERIFIED_WITH_LIMITATIONS": 524,
+    "STALE": 121,
+    "INVALID": 42,
+    "NEEDS_REVIEW": 63
+  },
+  "top_quarantine_or_reject_reasons": {
+    "inactive_company_dead_domain": 80,
+    "missing_or_invalid_domain": 42,
+    "acquired_company_unreachable_domain": 41,
+    "website_unreachable_or_blocked_or_empty_spa_shell": 41,
+    "cross_domain_redirect": 11,
+    "acquired_cross_domain_redirect": 11
+  },
+  "jobs_published": 1193,
+  "salaried_jobs_published": 52,
+  "duplicate_jobs_blocked": 195,
+  "funding_distribution_approved": {
+    "missing": 497,
+    "aggregator_estimate": 27
+  },
+  "archive": {
+    "successes": 226,
+    "failures": 0
+  },
+  "telegram": null,
+  "telemetry": {
+    "processing_failures": 0,
+    "retries": 0,
+    "api_requests_http": 2280,
+    "http_status_codes": {
+      "200": 1176,
+      "0": 103,
+      "404": 929,
+      "403": 45,
+      "402": 4,
+      "429": 7,
+      "202": 3,
+      "522": 3,
+      "503": 2,
+      "410": 3,
+      "405": 1,
+      "504": 1,
+      "526": 1,
+      "409": 1,
+      "401": 1
+    },
+    "timeouts": 103,
+    "timeout_rate": 0.0452,
+    "exa_requests": 0,
+    "exa_429_errors": 0,
+    "context_dev_requests": 31,
+    "llm_fallback_needed_count": 58,
+    "llm_sandbox_cost_usd": 0.0,
+    "peak_rss_mb": 336.76,
+    "cpu_time_s": 119.48,
+    "sqlite_write_ms": 3299.94
+  }
+}

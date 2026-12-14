@@ -1,0 +1,58 @@
+name: "02 - V5 System 2 Tiered Refresh & Log Pruning"
+
+concurrency:
+  group: startup-jobs-v5-write
+  cancel-in-progress: false
+
+on:
+  schedule:
+    - cron: "0 18 * * *"
+  workflow_dispatch:
+    inputs:
+      jobs_limit:
+        description: "Max Tier-1 ATS refreshes"
+        required: false
+        default: "400"
+      stale_limit:
+        description: "Max Tier-2 native stale checks"
+        required: false
+        default: "75"
+      quarantine_limit:
+        description: "Max Tier-3 quarantine retries"
+        required: false
+        default: "50"
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Run V5 Test Gate
+        run: pytest -q tests/
+      - name: Run V5 System 2 Tiered Refresh
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_PUBLIC_BASE_URL: ${{ secrets.R2_PUBLIC_BASE_URL }}
+          TINYFISH_API_KEY: ${{ secrets.TINYFISH_API_KEY }}
+          JINA_API_KEY: ${{ secrets.JINA_API_KEY }}
+          FIRECRAWL_API_KEY: ${{ secrets.FIRECRAWL_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          python3 scripts/refresh_due_v5.py \
+            --jobs-limit "${{ github.event.inputs.jobs_limit || '400' }}" \
+            --stale-limit "${{ github.event.inputs.stale_limit || '75' }}" \
+            --quarantine-limit "${{ github.event.inputs.quarantine_limit || '50' }}" \
+            --prune-days 30

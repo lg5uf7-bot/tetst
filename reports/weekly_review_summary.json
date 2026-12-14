@@ -1,0 +1,450 @@
+{
+  "pre_review_root_cause_groups": {
+    "careers_empty": 132,
+    "unverified_linkedin": 101,
+    "careers_no_careers_intent": 15,
+    "careers_open_application_only": 5,
+    "careers_redirected_to_homepage": 4,
+    "ats_ownership_collision": 4,
+    "cross_domain_redirect": 1
+  },
+  "pre_review_quarantined_companies": [
+    [
+      "twotap.com",
+      "QUARANTINED",
+      "[\"website_unreachable_or_empty_spa_shell\"]"
+    ],
+    [
+      "pachama.com",
+      "QUARANTINED",
+      "[\"acquired_cross_domain_redirect:pachama.com->relae.co\"]"
+    ],
+    [
+      "radix.bio",
+      "QUARANTINED",
+      "[\"inactive_company_dead_domain\"]"
+    ],
+    [
+      "crowdai.com",
+      "QUARANTINED",
+      "[\"website_unreachable_or_empty_spa_shell\"]"
+    ],
+    [
+      "riogrande.co",
+      "QUARANTINED",
+      "[\"website_unreachable_or_empty_spa_shell\"]"
+    ],
+    [
+      "cyberfend.com",
+      "QUARANTINED",
+      "[\"website_unreachable_or_empty_spa_shell\"]"
+    ],
+    [
+      "jumpchat.com",
+      "QUARANTINED",
+      "[\"inactive_company_dead_domain\"]"
+    ],
+    [
+      "homejoy",
+      "REJECTED",
+      "[\"missing_or_invalid_domain\"]"
+    ],
+    [
+      "sublimeblack.com",
+      "QUARANTINED",
+      "[\"inactive_company_dead_domain\"]"
+    ],
+    [
+      "buildwithpre.com",
+      "QUARANTINED",
+      "[\"inactive_company_dead_domain\"]"
+    ],
+    [
+      "couple",
+      "REJECTED",
+      "[\"missing_or_invalid_domain\"]"
+    ],
+    [
+      "lendup",
+      "REJECTED",
+      "[\"missing_or_invalid_domain\"]"
+    ],
+    [
+      "ireover.com",
+      "QUARANTINED",
+      "[\"inactive_company_dead_domain\"]"
+    ],
+    [
+      "proliferate.com",
+      "QUARANTINED",
+      "[\"website_unreachable_or_empty_spa_shell\"]"
+    ],
+    [
+      "theliva.ai",
+      "QUARANTINED",
+      "[\"website_unreachable_or_empty_spa_shell\"]"
+    ]
+  ],
+  "pytest_passed": true,
+  "demoted_from_production_on_audit": [
+    {
+      "domain": "bitmovin.com",
+      "new_decision": "QUARANTINED"
+    },
+    {
+      "domain": "breaker.audio",
+      "new_decision": "QUARANTINED"
+    },
+    {
+      "domain": "archon.inc",
+      "new_decision": "QUARANTINED"
+    },
+    {
+      "domain": "janet.ai",
+      "new_decision": "QUARANTINED"
+    },
+    {
+      "domain": "icracked.com",
+      "new_decision": "QUARANTINED"
+    },
+    {
+      "domain": "gusto.com",
+      "new_decision": "QUARANTINED"
+    }
+  ],
+  "decision_transitions_v51_to_v52": [
+    {
+      "domain": "bitmovin.com",
+      "prev": "APPROVED",
+      "new": "QUARANTINED",
+      "prev_score": 86.5,
+      "new_score": 68.5
+    },
+    {
+      "domain": "breaker.audio",
+      "prev": "APPROVED",
+      "new": "QUARANTINED",
+      "prev_score": 86.5,
+      "new_score": 60.5
+    },
+    {
+      "domain": "archon.inc",
+      "prev": "APPROVED",
+      "new": "QUARANTINED",
+      "prev_score": 90.5,
+      "new_score": 72.5
+    },
+    {
+      "domain": "janet.ai",
+      "prev": "APPROVED",
+      "new": "QUARANTINED",
+      "prev_score": 88.5,
+      "new_score": 70.5
+    },
+    {
+      "domain": "icracked.com",
+      "prev": "APPROVED",
+      "new": "QUARANTINED",
+      "prev_score": 86.5,
+      "new_score": 60.5
+    },
+    {
+      "domain": "gusto.com",
+      "prev": "APPROVED",
+      "new": "QUARANTINED",
+      "prev_score": 86.5,
+      "new_score": 68.5
+    }
+  ],
+  "production_integrity_audit": {
+    "duplicate_company_domains": 0,
+    "duplicate_company_job_titles": 0,
+    "s3_signed_avatar_leaks": 0,
+    "staging_counts": {
+      "companies": 79,
+      "jobs": 312,
+      "founders": 144,
+      "funding_events": 25,
+      "quarantined_companies": 42,
+      "quarantined_jobs": 41,
+      "review_cases": 497,
+      "validation_history": 200
+    }
+  },
+  "before_v51": {
+    "Dataset A (50 Random YC)": {
+      "dataset": "Dataset A (50 Random YC)",
+      "pipeline_version": "v5.1-pre-review",
+      "companies_processed": 50,
+      "company_decisions": {
+        "APPROVED": 40,
+        "QUARANTINED": 9,
+        "REJECTED": 1
+      },
+      "approval_rate": 0.8,
+      "quarantine_or_reject_rate": 0.2,
+      "mean_quality_score": 90.57,
+      "bad_identity_caught": "9/12",
+      "hiring_ground_truth_eval": {
+        "TP": 13,
+        "FP": 1,
+        "FN": 0,
+        "TN": 36,
+        "precision": 0.9286,
+        "recall": 1.0,
+        "false_positives": [
+          {
+            "slug": "photoroom",
+            "domain": "photoroom.com",
+            "pred_jobs": [
+              "Senior People Ops Manager (International)",
+              "Staff Product Manager, Agentic & AI Platform",
+              "Senior Product Manager, SMB e-commerce Growth",
+              "Senior Backend Engineer - (Django)",
+              "Senior Product Manager, Core Product"
+            ],
+            "gt_status": "verified_no_public_board"
+          }
+        ],
+        "false_negatives": []
+      },
+      "jobs_metrics": {
+        "published_verified_jobs": 60,
+        "published_salaried_jobs": 1,
+        "ats_false_positives_rejected": 4,
+        "quarantined_or_rejected_job_rows": 4,
+        "duplicates_blocked": 2
+      },
+      "founder_metrics": {
+        "published_founders": 73,
+        "verified_linkedins": 60,
+        "unverified_linkedins_withheld": 12,
+        "s3_avatars_blocked": 0,
+        "s3_avatars_leaked": 0
+      },
+      "funding_metrics_approved_companies": {
+        "verified_primary": 5,
+        "verified_press": 2,
+        "aggregator_estimate": 12,
+        "missing_cleanly_abstained": 21
+      },
+      "review_cases_opened": 105,
+      "runtime_seconds": 172.37
+    },
+    "Dataset B (50 Difficult YC)": {
+      "dataset": "Dataset B (50 Difficult YC)",
+      "pipeline_version": "v5.1-pre-review",
+      "companies_processed": 50,
+      "company_decisions": {
+        "APPROVED": 45,
+        "QUARANTINED": 3,
+        "REJECTED": 2
+      },
+      "approval_rate": 0.9,
+      "quarantine_or_reject_rate": 0.1,
+      "mean_quality_score": 90.47,
+      "bad_identity_caught": "3/6",
+      "hiring_ground_truth_eval": {
+        "TP": 30,
+        "FP": 0,
+        "FN": 4,
+        "TN": 16,
+        "precision": 1.0,
+        "recall": 0.8824,
+        "false_positives": [],
+        "false_negatives": [
+          {
+            "slug": "proliferate",
+            "domain": "proliferate.com",
+            "gt_status": "verified_waas_direct",
+            "gate_decision": "QUARANTINED",
+            "reasons": [
+              "website_unreachable_or_empty_spa_shell"
+            ],
+            "needs_llm": []
+          },
+          {
+            "slug": "caddy",
+            "domain": "caddy.app",
+            "gt_status": "verified_ats_direct",
+            "gate_decision": "APPROVED",
+            "reasons": [],
+            "needs_llm": []
+          },
+          {
+            "slug": "wafer",
+            "domain": "afer.ai",
+            "gt_status": "verified_ats_direct",
+            "gate_decision": "APPROVED",
+            "reasons": [],
+            "needs_llm": []
+          },
+          {
+            "slug": "tryprism",
+            "domain": "tryprism.com",
+            "gt_status": "verified_native_html_direct",
+            "gate_decision": "APPROVED",
+            "reasons": [],
+            "needs_llm": []
+          }
+        ]
+      },
+      "jobs_metrics": {
+        "published_verified_jobs": 164,
+        "published_salaried_jobs": 5,
+        "ats_false_positives_rejected": 0,
+        "quarantined_or_rejected_job_rows": 0,
+        "duplicates_blocked": 13
+      },
+      "founder_metrics": {
+        "published_founders": 82,
+        "verified_linkedins": 6,
+        "unverified_linkedins_withheld": 76,
+        "s3_avatars_blocked": 0,
+        "s3_avatars_leaked": 0
+      },
+      "funding_metrics_approved_companies": {
+        "verified_primary": 4,
+        "verified_press": 0,
+        "aggregator_estimate": 4,
+        "missing_cleanly_abstained": 37
+      },
+      "review_cases_opened": 157,
+      "runtime_seconds": 111.47
+    }
+  },
+  "after_v52": {
+    "Dataset A (50 Random YC)": {
+      "dataset": "Dataset A (50 Random YC)",
+      "pipeline_version": "v5.2-post-review",
+      "companies_processed": 50,
+      "company_decisions": {
+        "APPROVED": 37,
+        "QUARANTINED": 12,
+        "REJECTED": 1
+      },
+      "approval_rate": 0.74,
+      "quarantine_or_reject_rate": 0.26,
+      "mean_quality_score": 88.69,
+      "bad_identity_caught": "12/12",
+      "hiring_ground_truth_eval": {
+        "TP": 12,
+        "FP": 0,
+        "FN": 2,
+        "TN": 36,
+        "precision": 1.0,
+        "recall": 0.8571,
+        "false_positives": [],
+        "false_negatives": [
+          {
+            "slug": "bitmovin",
+            "domain": "bitmovin.com",
+            "gt_status": "verified_waas_direct",
+            "gate_decision": "QUARANTINED",
+            "reasons": [
+              "website_unreachable_or_blocked_or_empty_spa_shell"
+            ],
+            "needs_llm": []
+          },
+          {
+            "slug": "archon",
+            "domain": "archon.inc",
+            "gt_status": "verified_waas_direct",
+            "gate_decision": "QUARANTINED",
+            "reasons": [
+              "website_unreachable_or_blocked_or_empty_spa_shell"
+            ],
+            "needs_llm": []
+          }
+        ]
+      },
+      "jobs_metrics": {
+        "published_verified_jobs": 106,
+        "published_salaried_jobs": 3,
+        "ats_false_positives_rejected": 2,
+        "quarantined_or_rejected_job_rows": 2,
+        "duplicates_blocked": 11
+      },
+      "founder_metrics": {
+        "published_founders": 68,
+        "verified_linkedins": 57,
+        "unverified_linkedins_withheld": 10,
+        "s3_avatars_blocked": 0,
+        "s3_avatars_leaked": 0
+      },
+      "funding_metrics_approved_companies": {
+        "verified_primary": 5,
+        "verified_press": 2,
+        "aggregator_estimate": 11,
+        "missing_cleanly_abstained": 19
+      },
+      "review_cases_opened": 95,
+      "runtime_seconds": 216.39
+    },
+    "Dataset B (50 Difficult YC)": {
+      "dataset": "Dataset B (50 Difficult YC)",
+      "pipeline_version": "v5.2-post-review",
+      "companies_processed": 50,
+      "company_decisions": {
+        "APPROVED": 42,
+        "QUARANTINED": 6,
+        "REJECTED": 2
+      },
+      "approval_rate": 0.84,
+      "quarantine_or_reject_rate": 0.16,
+      "mean_quality_score": 89.53,
+      "bad_identity_caught": "6/6",
+      "hiring_ground_truth_eval": {
+        "TP": 32,
+        "FP": 0,
+        "FN": 2,
+        "TN": 16,
+        "precision": 1.0,
+        "recall": 0.9412,
+        "false_positives": [],
+        "false_negatives": [
+          {
+            "slug": "proliferate",
+            "domain": "proliferate.com",
+            "gt_status": "verified_waas_direct",
+            "gate_decision": "QUARANTINED",
+            "reasons": [
+              "website_unreachable_or_blocked_or_empty_spa_shell"
+            ],
+            "needs_llm": []
+          },
+          {
+            "slug": "tryprism",
+            "domain": "tryprism.com",
+            "gt_status": "verified_native_html_direct",
+            "gate_decision": "APPROVED",
+            "reasons": [],
+            "needs_llm": []
+          }
+        ]
+      },
+      "jobs_metrics": {
+        "published_verified_jobs": 192,
+        "published_salaried_jobs": 9,
+        "ats_false_positives_rejected": 2,
+        "quarantined_or_rejected_job_rows": 2,
+        "duplicates_blocked": 13
+      },
+      "founder_metrics": {
+        "published_founders": 76,
+        "verified_linkedins": 6,
+        "unverified_linkedins_withheld": 70,
+        "s3_avatars_blocked": 0,
+        "s3_avatars_leaked": 0
+      },
+      "funding_metrics_approved_companies": {
+        "verified_primary": 3,
+        "verified_press": 0,
+        "aggregator_estimate": 4,
+        "missing_cleanly_abstained": 35
+      },
+      "review_cases_opened": 140,
+      "runtime_seconds": 251.12
+    }
+  }
+}

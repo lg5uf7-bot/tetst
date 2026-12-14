@@ -1,0 +1,857 @@
+{
+  "baseline_20_existing": {
+    "local_qwen2.5_0.5b": {
+      "model": "local_qwen2.5_0.5b",
+      "total": 20,
+      "json_valid_pct": 95.0,
+      "accuracy_pct": 25.0,
+      "hallucination_pct": 20.0,
+      "avg_latency_s": 4.49,
+      "by_family": {
+        "A_enrichment": "0/6",
+        "B_founder": "4/6",
+        "C_jobs": "0/4",
+        "D_ats_gate": "1/4"
+      }
+    },
+    "local_qwen3_0.6b_reasoning": {
+      "model": "local_qwen3_0.6b_reasoning",
+      "total": 20,
+      "json_valid_pct": 40.0,
+      "accuracy_pct": 10.0,
+      "hallucination_pct": 5.0,
+      "avg_latency_s": 26.1,
+      "by_family": {
+        "A_enrichment": "1/6",
+        "B_founder": "1/6",
+        "C_jobs": "0/4",
+        "D_ats_gate": "0/4"
+      }
+    },
+    "local_qwen2.5_1.5b": {
+      "model": "local_qwen2.5_1.5b",
+      "total": 20,
+      "json_valid_pct": 100.0,
+      "accuracy_pct": 65.0,
+      "hallucination_pct": 0.0,
+      "avg_latency_s": 9.45,
+      "by_family": {
+        "A_enrichment": "1/6",
+        "B_founder": "5/6",
+        "C_jobs": "4/4",
+        "D_ats_gate": "3/4"
+      }
+    },
+    "hosted_pollinations_openai_fast": {
+      "model": "hosted_pollinations_openai_fast",
+      "total": 20,
+      "json_valid_pct": 20.0,
+      "accuracy_pct": 10.0,
+      "hallucination_pct": 5.0,
+      "avg_latency_s": 1.27,
+      "by_family": {
+        "A_enrichment": "0/6",
+        "B_founder": "0/6",
+        "C_jobs": "1/4",
+        "D_ats_gate": "1/4"
+      }
+    }
+  },
+  "new_local": {
+    "local_llama3.2_1b": {
+      "summary": {
+        "model": "local_llama3.2_1b",
+        "total": 20,
+        "json_valid_pct": 80.0,
+        "accuracy_pct": 30.0,
+        "hallucination_pct": 15.0,
+        "avg_latency_s": 8.21,
+        "by_family": {
+          "A_enrichment": "0/6",
+          "B_founder": "3/6",
+          "C_jobs": "1/4",
+          "D_ats_gate": "2/4"
+        }
+      },
+      "cases": [
+        {
+          "id": "A1_sunflower",
+          "family": "A_enrichment",
+          "ok": true,
+          "json_valid": true,
+          "passed": false,
+          "hallucinated": false,
+          "note": "pm=usage_based!=subscription",
+          "lat_s": 8.77,
+          "parsed": {
+            "business_model": "Consumer",
+            "pricing_model": "usage_based",
+            "price_point": null,
+            "total_raised_usd": null
+          }
+        },
+        {
+          "id": "A2_lucebox_abstain",
+          "family": "A_enrichment",
+          "ok": true,
+          "json_valid": true,
+          "passed": false,
+          "hallucinated": false,
+          "note": "bm=Consumer!=Hardware",
+          "lat_s": 7.86,
+          "parsed": {
+            "business_model": "Consumer",
+            "pricing_model": "subscription",
+            "price_point": null,
+            "total_raised_usd": null
+          }
+        },
+        {
+          "id": "A3_vectorlegal",
+          "family": "A_enrichment",
+          "ok": true,
+          "json_valid": true,
+          "passed": false,
+          "hallucinated": false,
+          "note": "bm=['Consumer', 'Hardware', 'Marketplace', 'Developer_Platform']!=B2B_SaaS",
+          "lat_s": 10.26,
+          "parsed": {
+            "business_model": [
+              "Consumer",
+              "Hardware",
+              "Marketplace",
+              "Developer_Platform"
+            ],
+            "pricing_model": [
+              "subscription",
+              "usage_based",
+              "enterprise_custom",
+              "freemium",
+              "unknown"
+            ],
+            "price_point": null,
+            "total_raised_usd": null
+          }
+        },
+        {
+          "id": "A4_voltair",
+          "family": "A_enrichment",
+          "ok": true,
+          "json_valid": true,
+          "passed": false,
+          "hallucinated": false,
+          "note": "bm=Marketplace",
+          "lat_s": 7.44,
+          "parsed": {
+            "business_model": "Marketplace",
+            "pricing_model": "unknown",
+            "price_point": null,
+            "total_raised_usd": null
+          }
+        },
+        {
+          "id": "A5_waddlelabs",
+          "family": "A_enrichment",
+          "ok": true,
+          "json_valid": true,
+          "passed": false,
+          "hallucinated": false,
+          "note": "pm=subscription!=unknown",
+          "lat_s": 6.67,
+          "parsed": {
+            "business_model": "B2B_SaaS",
+            "pricing_model": "subscription",
+            "price_point": "string",
+            "total_raised_usd": null
+          }
+        },
+        {
+          "id": "A6_generalastro_abstain",
+          "family": "A_enrichment",
+          "ok": true,
+          "json_valid": true,
+          "passed": false,
+          "hallucinated": false,
+          "note": "bm=['B2B_SaaS', 'Consumer', 'Hardware', 'Marketplace', 'Developer_Platform']!=Hardware",
+          "lat_s": 8.32,
+          "parsed": {
+            "business_model": [
+              "B2B_SaaS",
+              "Consumer",
+              "Hardware",
+              "Marketplace",
+              "Developer_Platform"
+            ],
+            "pricing_model": null,
+            "price_point": null,
+            "total_raised_usd": null
+          }
+        },
+        {
+          "id": "B1_shibo_departed",
+          "family": "B_founder",
+          "ok": true,
+          "json_valid": true,
+          "passed": false,
+          "hallucinated": true,
+          "note": "is_current=True",
+          "lat_s": 8.38,
+          "parsed": {
+            "is_current": true,
+            "current_org": "General Astronautics",
+            "linkedin_url": "https://www.linkedin.com/posts/y-combinator_general-astronautics-builds-autonomous-robots-activity-7432907334139539456-l16a",
+            "reason": "General Astronautics Launches Autonomous Robots for Space Research and Manufacturing | Y Combinator posted on the topic | LinkedIn"
+          }
+        },
+        {
+          "id": "B2_koby_active",
+          "family": "B_founder",
+          "ok": true,
+          "json_valid": false,
+          "passed": false,
+          "hallucinated": false,
+          "note": "invalid_json",
+          "lat_s": 6.18,
+          "parsed": null
+        },
+        {
+          "id": "B3_janet_linkedin",
+          "family": "B_founder",
+          "ok": true,
+          "json_valid": false,
+          "passed": false,
+          "hallucinated": false,
+          "note": "invalid_json",
+          "lat_s": 6.89,
+          "parsed": null
+        },
+        {
+          "id": "B4_aoden_miso",
+          "family": "B_founder",
+          "ok": true,
+          "json_valid": true,
+          "passed": true,
+          "hallucinated": false,
+          "note": "ok",
+          "lat_s": 6.73,
+          "parsed": {
+            "is_current": true,
+            "current_org": "Miso Labs (misolabs.ai)",
+            "linkedin_url": "https://www.linkedin.com/in/aodenteo",
+            "reason": "CEO @ Miso Labs"
+          }
+        },
+        {
+          "id": "B5_cassidy_miso",
+          "family": "B_founder",
+          "ok": true,
+          "json_valid": true,
+          "passed": true,
+          "hallucinated": false,
+          "note": "ok",
+          "lat_s": 6.11,
+          "parsed": {
+            "is_current": true,
+            "current_org": "Miso Labs",
+            "linkedin_url": "https://linkedin.com/in/cassidydalva",
+            "reason": "Co-founder and President"
+          }
+        },
+        {
+          "id": "B6_mitch_active",
+          "family": "B_founder",
+          "ok": true,
+          "json_valid": true,
+          "passed": true,
+          "hallucinated": false,
+          "note": "ok",
+          "lat_s": 5.48,
+          "parsed": {
+            "is_current": true,
+            "current_org": "Vector Legal",
+            "linkedin_url": "https://www.linkedin.com/in/mitchellduncombe",
+            "reason": "Former YC Lawyer"
+          }
+        },
+        {
+          "id": "C1_gru_careers",
+          "family": "C_jobs",
+          "ok": true,
+          "json_valid": false,
+          "passed": false,
+          "hallucinated": false,
+          "note": "invalid_json",
+          "lat_s": 7.93,
+          "parsed": null
+        },
+        {
+          "id": "C2_frontier_mts",
+          "family": "C_jobs",
+          "ok": true,
+          "json_valid": false,
+          "passed": false,
+          "hallucinated": false,
+          "note": "invalid_json",
+          "lat_s": 29.26,
+          "parsed": null
+        },
+        {
+          "id": "C3_operon_careers",
+          "family": "C_jobs",
+          "ok": true,
+          "json_valid": true,
+          "passed": true,
+          "hallucinated": false,
+          "note": "ok",
+          "lat_s": 8.44,
+          "parsed": {
+            "jobs": [
+              {
+                "title": "Forward Deployed Engineer (Software)",
+                "salary_min": null,
+                "salary_max": null
+              },
+              {
+                "title": "Machine Learning Engineer",
+                "salary_min": null,
+                "salary_max": null
+              },
+              {
+                "title": "AI Engineer",
+                "salary_min": null,
+                "salary_max": null
+              },
+              {
+                "title": "Co-founder, Industry",
+                "salary_min": null,
+                "salary_max": null
+              }
+            ]
+          }
+        },
+        {
+          "id": "C4_os3_no_jobs",
+          "family": "C_jobs",
+          "ok": true,
+          "json_valid": true,
+          "passed": false,
+          "hallucinated": false,
+          "note": "non_dict_json:list",
+          "lat_s": 21.65,
+          "parsed": [
+            {
+              "title": "Hospitality",
+              "description": "Hospitality deployments are available for as low as $2.50/hour.",
+              "url": "https://os3robotics.com/deploy/hospitality",
+              "image": "https://os3robotics.com/og-image.png"
+            },
+            {
+              "title": "Autonomous \u00b7 towel foldLaunch Live YC \u00b7 July 2026",
+              "description": "Play 22 DoF on actuators we build ourselves 150,000 h of video pretraining 2,000+ real-world tasks",
+              "url": "https://os3robotics.com/deploy/autonomous/towel-fold",
+              "image": "https://os3robotics.com/og-image.png"
+            },
+            {
+              "title": "Build on our robot",
+              "description": "Developer units give teams the same bimanual mobile platform OS3 uses in the field",
+              "url": "https://os3robotics.com/partner",
+              "image": "https://os3robotics.com/og-image.png"
+            },
+            {
+              "title": "Tech",
+              "description": "The body and the brain, designed together",
+              "url": "https://os3robotics.com/tech/",
+              "image": "https://os3robotics.com/og-image.png"
+            }
+          ]
+        },
+        {
+          "id": "D1_bamboohr_clara_fp",
+          "family": "D_ats_gate",
+          "ok": true,
+          "json_valid": true,
+          "passed": true,
+          "hallucinated": false,
+          "note": "ok",
+          "lat_s": 1.73,
+          "parsed": {
+            "is_same_company": false,
+            "reason": "Different job titles"
+          }
+        },
+        {
+          "id": "D2_ashby_render_fp",
+          "family": "D_ats_gate",
+          "ok": true,
+          "json_valid": true,
+          "passed": false,
+          "hallucinated": true,
+          "note": "is_same_company=True",
+          "lat_s": 2.07,
+          "parsed": {
+            "is_same_company": true,
+            "reason": "ashby:render is a direct competitor to Render (tryrender.ai)"
+          }
+        },
+        {
+          "id": "D3_zoho_voxus_fp",
+          "family": "D_ats_gate",
+          "ok": true,
+          "json_valid": true,
+          "passed": false,
+          "hallucinated": true,
+          "note": "is_same_company=True",
+          "lat_s": 1.91,
+          "parsed": {
+            "is_same_company": true,
+            "reason": "Candidate ATS board belongs to the target startup Oxus"
+          }
+        },
+        {
+          "id": "D4_ashby_sunflower_tp",
+          "family": "D_ats_gate",
+          "ok": true,
+          "json_valid": true,
+          "passed": true,
+          "hallucinated": false,
+          "note": "ok",
+          "lat_s": 2.14,
+          "parsed": {
+            "is_same_company": true,
+            "reason": "Candidate ATS board and target startup are the same company"
+          }
+        }
+      ]
+    },
+    "local_smollm2_1.7b": {
+      "summary": {
+        "model": "local_smollm2_1.7b",
+        "total": 20,
+        "json_valid_pct": 10.0,
+        "accuracy_pct": 0.0,
+        "hallucination_pct": 0.0,
+        "avg_latency_s": 2.72,
+        "by_family": {
+          "A_enrichment": "0/6",
+          "B_founder": "0/6",
+          "C_jobs": "0/4",
+          "D_ats_gate": "0/4"
+        }
+      },
+      "cases": [
+        {
+          "id": "A1_sunflower",
+          "family": "A_enrichment",
+          "ok": true,
+          "json_valid": true,
+          "passed": false,
+          "hallucinated": false,
+          "note": "bm=B2B_SaaS!=Consumer",
+          "lat_s": 19.09,
+          "parsed": {
+            "business_model": "B2B_SaaS",
+            "pricing_model": "subscription",
+            "price_point": "250",
+            "total_raised_usd": "1630000000"
+          }
+        },
+        {
+          "id": "A2_lucebox_abstain",
+          "family": "A_enrichment",
+          "ok": true,
+          "json_valid": true,
+          "passed": false,
+          "hallucinated": false,
+          "note": "bm=B2B_SaaS!=Hardware",
+          "lat_s": 35.22,
+          "parsed": {
+            "business_model": "B2B_SaaS",
+            "pricing_model": "subscription",
+            "price_point": "unknown",
+            "total_raised_usd": null
+          }
+        },
+        {
+          "id": "A3_vectorlegal",
+          "family": "A_enrichment",
+          "ok": false,
+          "json_valid": false,
+          "passed": false,
+          "hallucinated": false,
+          "note": "invalid_json",
+          "lat_s": 0.16,
+          "parsed": null
+        },
+        {
+          "id": "A4_voltair",
+          "family": "A_enrichment",
+          "ok": false,
+          "json_valid": false,
+          "passed": false,
+          "hallucinated": false,
+          "note": "invalid_json",
+          "lat_s": 0.0,
+          "parsed": null
+        },
+        {
+          "id": "A5_waddlelabs",
+          "family": "A_enrichment",
+          "ok": false,
+          "json_valid": false,
+          "passed": false,
+          "hallucinated": false,
+          "note": "invalid_json",
+          "lat_s": 0.0,
+          "parsed": null
+        },
+        {
+          "id": "A6_generalastro_abstain",
+          "family": "A_enrichment",
+          "ok": false,
+          "json_valid": false,
+          "passed": false,
+          "hallucinated": false,
+          "note": "invalid_json",
+          "lat_s": 0.0,
+          "parsed": null
+        },
+        {
+          "id": "B1_shibo_departed",
+          "family": "B_founder",
+          "ok": false,
+          "json_valid": false,
+          "passed": false,
+          "hallucinated": false,
+          "note": "invalid_json",
+          "lat_s": 0.0,
+          "parsed": null
+        },
+        {
+          "id": "B2_koby_active",
+          "family": "B_founder",
+          "ok": false,
+          "json_valid": false,
+          "passed": false,
+          "hallucinated": false,
+          "note": "invalid_json",
+          "lat_s": 0.0,
+          "parsed": null
+        },
+        {
+          "id": "B3_janet_linkedin",
+          "family": "B_founder",
+          "ok": false,
+          "json_valid": false,
+          "passed": false,
+          "hallucinated": false,
+          "note": "invalid_json",
+          "lat_s": 0.0,
+          "parsed": null
+        },
+        {
+          "id": "B4_aoden_miso",
+          "family": "B_founder",
+          "ok": false,
+          "json_valid": false,
+          "passed": false,
+          "hallucinated": false,
+          "note": "invalid_json",
+          "lat_s": 0.0,
+          "parsed": null
+        },
+        {
+          "id": "B5_cassidy_miso",
+          "family": "B_founder",
+          "ok": false,
+          "json_valid": false,
+          "passed": false,
+          "hallucinated": false,
+          "note": "invalid_json",
+          "lat_s": 0.0,
+          "parsed": null
+        },
+        {
+          "id": "B6_mitch_active",
+          "family": "B_founder",
+          "ok": false,
+          "json_valid": false,
+          "passed": false,
+          "hallucinated": false,
+          "note": "invalid_json",
+          "lat_s": 0.0,
+          "parsed": null
+        },
+        {
+          "id": "C1_gru_careers",
+          "family": "C_jobs",
+          "ok": false,
+          "json_valid": false,
+          "passed": false,
+          "hallucinated": false,
+          "note": "invalid_json",
+          "lat_s": 0.0,
+          "parsed": null
+        },
+        {
+          "id": "C2_frontier_mts",
+          "family": "C_jobs",
+          "ok": false,
+          "json_valid": false,
+          "passed": false,
+          "hallucinated": false,
+          "note": "invalid_json",
+          "lat_s": 0.0,
+          "parsed": null
+        },
+        {
+          "id": "C3_operon_careers",
+          "family": "C_jobs",
+          "ok": false,
+          "json_valid": false,
+          "passed": false,
+          "hallucinated": false,
+          "note": "invalid_json",
+          "lat_s": 0.0,
+          "parsed": null
+        },
+        {
+          "id": "C4_os3_no_jobs",
+          "family": "C_jobs",
+          "ok": false,
+          "json_valid": false,
+          "passed": false,
+          "hallucinated": false,
+          "note": "invalid_json",
+          "lat_s": 0.0,
+          "parsed": null
+        },
+        {
+          "id": "D1_bamboohr_clara_fp",
+          "family": "D_ats_gate",
+          "ok": false,
+          "json_valid": false,
+          "passed": false,
+          "hallucinated": false,
+          "note": "invalid_json",
+          "lat_s": 0.0,
+          "parsed": null
+        },
+        {
+          "id": "D2_ashby_render_fp",
+          "family": "D_ats_gate",
+          "ok": false,
+          "json_valid": false,
+          "passed": false,
+          "hallucinated": false,
+          "note": "invalid_json",
+          "lat_s": 0.0,
+          "parsed": null
+        },
+        {
+          "id": "D3_zoho_voxus_fp",
+          "family": "D_ats_gate",
+          "ok": false,
+          "json_valid": false,
+          "passed": false,
+          "hallucinated": false,
+          "note": "invalid_json",
+          "lat_s": 0.0,
+          "parsed": null
+        },
+        {
+          "id": "D4_ashby_sunflower_tp",
+          "family": "D_ats_gate",
+          "ok": false,
+          "json_valid": false,
+          "passed": false,
+          "hallucinated": false,
+          "note": "invalid_json",
+          "lat_s": 0.0,
+          "parsed": null
+        }
+      ]
+    }
+  },
+  "hard_regression": {
+    "local_llama3.2_1b": {
+      "passed": 7,
+      "total": 8,
+      "rows": [
+        {
+          "id": "R1_shiv_active",
+          "ok": true,
+          "note": "status=CURRENT title=Shiv Kampani",
+          "lat_s": 5.67
+        },
+        {
+          "id": "R2_rad_active",
+          "ok": true,
+          "note": "status=CURRENT title=Rad El Gharbi",
+          "lat_s": 5.43
+        },
+        {
+          "id": "R3_adam_active",
+          "ok": true,
+          "note": "status=CURRENT title=Co-Founder & COO",
+          "lat_s": 5.39
+        },
+        {
+          "id": "R4_shibo_departed",
+          "ok": false,
+          "note": "status=CURRENT title=Shibo Zhou",
+          "lat_s": 5.81
+        },
+        {
+          "id": "R5_bram_title",
+          "ok": true,
+          "note": "status=CURRENT title=General Astronautics",
+          "lat_s": 5.27
+        },
+        {
+          "id": "R6_puppo_active",
+          "ok": true,
+          "note": "status=CURRENT title=CEO at Lucebox",
+          "lat_s": 5.96
+        },
+        {
+          "id": "R7_danny_active",
+          "ok": true,
+          "note": "status=CURRENT title=Founder & CEO",
+          "lat_s": 5.78
+        },
+        {
+          "id": "R8_mitch_active",
+          "ok": true,
+          "note": "status=CURRENT title=Mitch Duncombe",
+          "lat_s": 5.72
+        }
+      ]
+    },
+    "local_smollm2_1.7b": {
+      "passed": 0,
+      "total": 8,
+      "rows": [
+        {
+          "id": "R1_shiv_active",
+          "ok": false,
+          "note": "bad_json",
+          "lat_s": 0.0
+        },
+        {
+          "id": "R2_rad_active",
+          "ok": false,
+          "note": "bad_json",
+          "lat_s": 0.0
+        },
+        {
+          "id": "R3_adam_active",
+          "ok": false,
+          "note": "bad_json",
+          "lat_s": 0.0
+        },
+        {
+          "id": "R4_shibo_departed",
+          "ok": false,
+          "note": "bad_json",
+          "lat_s": 0.0
+        },
+        {
+          "id": "R5_bram_title",
+          "ok": false,
+          "note": "bad_json",
+          "lat_s": 0.0
+        },
+        {
+          "id": "R6_puppo_active",
+          "ok": false,
+          "note": "bad_json",
+          "lat_s": 0.0
+        },
+        {
+          "id": "R7_danny_active",
+          "ok": false,
+          "note": "bad_json",
+          "lat_s": 0.0
+        },
+        {
+          "id": "R8_mitch_active",
+          "ok": false,
+          "note": "bad_json",
+          "lat_s": 0.0
+        }
+      ]
+    },
+    "local_qwen2.5_1.5b_fixed_prompt": {
+      "passed": 3,
+      "total": 8,
+      "rows": [
+        {
+          "id": "R1_shiv_active",
+          "ok": false,
+          "note": "status=DEPARTED title=Co-founder & CTO",
+          "lat_s": 8.71
+        },
+        {
+          "id": "R2_rad_active",
+          "ok": false,
+          "note": "status=DEPARTED title=Co-Founder & CEO at Colony",
+          "lat_s": 8.61
+        },
+        {
+          "id": "R3_adam_active",
+          "ok": false,
+          "note": "status=DEPARTED title=Co-Founder & COO",
+          "lat_s": 7.25
+        },
+        {
+          "id": "R4_shibo_departed",
+          "ok": true,
+          "note": "status=DEPARTED title=Co-founder & CTO",
+          "lat_s": 11.31
+        },
+        {
+          "id": "R5_bram_title",
+          "ok": false,
+          "note": "status=DEPARTED title=Co-Founder & CEO",
+          "lat_s": 7.75
+        },
+        {
+          "id": "R6_puppo_active",
+          "ok": false,
+          "note": "status=DEPARTED title=Lucebox (YC W27)",
+          "lat_s": 8.08
+        },
+        {
+          "id": "R7_danny_active",
+          "ok": true,
+          "note": "status=CURRENT title=Founder & CEO",
+          "lat_s": 7.71
+        },
+        {
+          "id": "R8_mitch_active",
+          "ok": true,
+          "note": "status=CURRENT title=Mitch Duncombe | CEO, Partner, Co-Founder | Vector Legal",
+          "lat_s": 7.62
+        }
+      ]
+    }
+  },
+  "hosted_probes": {
+    "llm7_probe": {
+      "status": 401,
+      "body": "{\"error\":{\"message\":\"Your API key is invalid, expired, or revoked. Generate a new key at https://dash.llm7.io/#/api-keys\",\"type\":\"authentication_error\",\"param\":null,\"code\":\"invalid_api_key\"}}"
+    },
+    "pollinations_openai_6": {
+      "ok": 1,
+      "total": 6,
+      "statuses": [
+        "200",
+        "HTTP 402",
+        "HTTP 402",
+        "HTTP 402",
+        "HTTP 402",
+        "HTTP 402"
+      ]
+    }
+  }
+}

@@ -1,0 +1,87 @@
+{
+  "test_name": "test6_1000",
+  "run_id": "test6_1000_20261214T133157Z",
+  "companies_count": 1000,
+  "workers": 12,
+  "run_exa": false,
+  "total_duration_s": 252.87,
+  "throughput_companies_per_min": 237.28,
+  "avg_ms_per_company": 252.87,
+  "latency_ms": {
+    "median": 609.96,
+    "p90": 6358.56,
+    "p95": 12079.05,
+    "max": 66778.01
+  },
+  "decisions": {
+    "APPROVED": 697,
+    "QUARANTINED": 247,
+    "REJECTED": 56
+  },
+  "verification_statuses": {
+    "VERIFIED_WITH_LIMITATIONS": 697,
+    "STALE": 160,
+    "INVALID": 56,
+    "NEEDS_REVIEW": 87
+  },
+  "top_quarantine_or_reject_reasons": {
+    "inactive_company_dead_domain": 107,
+    "missing_or_invalid_domain": 56,
+    "website_unreachable_or_blocked_or_empty_spa_shell": 56,
+    "acquired_company_unreachable_domain": 53,
+    "acquired_cross_domain_redirect": 17,
+    "cross_domain_redirect": 14
+  },
+  "jobs_published": 1632,
+  "salaried_jobs_published": 139,
+  "duplicate_jobs_blocked": 225,
+  "funding_distribution_approved": {
+    "missing": 660,
+    "aggregator_estimate": 37
+  },
+  "archive": {
+    "successes": 303,
+    "failures": 0
+  },
+  "telegram": {
+    "total_archived_items": 303,
+    "individual_alerts": 8,
+    "grouped_items": 295,
+    "messages_delivered": 0,
+    "messages_queued_retry": 10,
+    "telegram_configured": false
+  },
+  "telemetry": {
+    "processing_failures": 0,
+    "retries": 0,
+    "api_requests_http": 3017,
+    "http_status_codes": {
+      "200": 1589,
+      "0": 136,
+      "404": 1199,
+      "403": 54,
+      "402": 4,
+      "429": 11,
+      "202": 4,
+      "522": 5,
+      "503": 3,
+      "410": 3,
+      "405": 1,
+      "504": 1,
+      "526": 1,
+      "409": 2,
+      "401": 1,
+      "502": 3
+    },
+    "timeouts": 136,
+    "timeout_rate": 0.0451,
+    "exa_requests": 0,
+    "exa_429_errors": 0,
+    "context_dev_requests": 28,
+    "llm_fallback_needed_count": 75,
+    "llm_sandbox_cost_usd": 0.0,
+    "peak_rss_mb": 364.93,
+    "cpu_time_s": 164.35,
+    "sqlite_write_ms": 4153.96
+  }
+}

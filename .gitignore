@@ -1,9 +1,12 @@
 .env
+.http_cache/
+audit-archive/
+data/*.sqlite
+data/*.sqlite-*
 __pycache__/
 *.py[cod]
 .venv/
 venv/
-exports/
-*.sqlite
-*.db
 .pytest_cache/
+*.tmp
+Unselected files/

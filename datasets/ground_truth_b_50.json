@@ -1,0 +1,2624 @@
+{
+  "source_dataset": "dataset_b_difficult_50.json",
+  "count": 50,
+  "records": [
+    {
+      "slug": "couple",
+      "name": "Couple",
+      "batch": "Winter 2012",
+      "operational_status": "Inactive",
+      "website": "",
+      "domain": "",
+      "gt_identity_status": "invalid_missing_website",
+      "home_http_code": 0,
+      "home_final_url": "",
+      "home_text_len": 0,
+      "gt_hiring": false,
+      "gt_hiring_status": "verified_not_hiring_inactive_or_acquired",
+      "gt_verified_ats": null,
+      "gt_waas_jobs_count": 0,
+      "gt_waas_sample_titles": [],
+      "gt_founders_waas": [
+        {
+          "full_name": "Oleg Kostour",
+          "title": "Founder",
+          "has_s3_avatar": false
+        },
+        {
+          "full_name": "Anton Krutiansky",
+          "title": "Founder",
+          "has_s3_avatar": false
+        },
+        {
+          "full_name": "Michael Petrov",
+          "title": "Founder",
+          "has_s3_avatar": false
+        },
+        {
+          "full_name": "Aswinkumar Rajendiran",
+          "title": "Founder",
+          "has_s3_avatar": false
+        },
+        {
+          "full_name": "Jamie Murai",
+          "title": "Founder",
+          "has_s3_avatar": false
+        }
+      ],
+      "careers_probe": [],
+      "edge_case_tags": [
+        "missing_website",
+        "inactive_status"
+      ],
+      "gt_native_jobs_count": 0,
+      "gt_expected_jobs_min": 0
+    },
+    {
+      "slug": "lendup",
+      "name": "LendUp",
+      "batch": "Winter 2012",
+      "operational_status": "Inactive",
+      "website": "",
+      "domain": "",
+      "gt_identity_status": "invalid_missing_website",
+      "home_http_code": 0,
+      "home_final_url": "",
+      "home_text_len": 0,
+      "gt_hiring": false,
+      "gt_hiring_status": "verified_not_hiring_inactive_or_acquired",
+      "gt_verified_ats": null,
+      "gt_waas_jobs_count": 0,
+      "gt_waas_sample_titles": [],
+      "gt_founders_waas": [
+        {
+          "full_name": "Sasha Orloff",
+          "title": "Founder/CEO",
+          "has_s3_avatar": false
+        },
+        {
+          "full_name": "Jacob Rosenberg",
+          "title": "Founder/CTO",
+          "has_s3_avatar": false
+        }
+      ],
+      "careers_probe": [],
+      "edge_case_tags": [
+        "missing_website",
+        "inactive_status"
+      ],
+      "gt_native_jobs_count": 0,
+      "gt_expected_jobs_min": 0
+    },
+    {
+      "slug": "wireover",
+      "name": "WireOver",
+      "batch": "Winter 2012",
+      "operational_status": "Inactive",
+      "website": "http://wireover.com",
+      "domain": "ireover.com",
+      "gt_identity_status": "verified_live",
+      "home_http_code": 200,
+      "home_final_url": "http://wireover.com",
+      "home_text_len": 78,
+      "gt_hiring": false,
+      "gt_hiring_status": "verified_not_hiring_inactive_or_acquired",
+      "gt_verified_ats": null,
+      "gt_waas_jobs_count": 0,
+      "gt_waas_sample_titles": [],
+      "gt_founders_waas": [
+        {
+          "full_name": "Amit Bansil",
+          "title": "Founder/CPO",
+          "has_s3_avatar": false
+        },
+        {
+          "full_name": "Trenton Ashburn",
+          "title": "Founder",
+          "has_s3_avatar": false
+        }
+      ],
+      "careers_probe": [
+        {
+          "url": "https://ireover.com/careers",
+          "code": 0,
+          "final_url": "https://ireover.com/careers",
+          "text_len": 0,
+          "snippet": ""
+        },
+        {
+          "url": "https://ireover.com/jobs",
+          "code": 0,
+          "final_url": "https://ireover.com/jobs",
+          "text_len": 0,
+          "snippet": ""
+        }
+      ],
+      "edge_case_tags": [
+        "dead_domain",
+        "inactive_status"
+      ],
+      "gt_native_jobs_count": 0,
+      "gt_expected_jobs_min": 0
+    },
+    {
+      "slug": "proliferate",
+      "name": "Proliferate",
+      "batch": "Summer 2025",
+      "operational_status": "Active",
+      "website": "https://proliferate.com?utm_source=yc&utm_medium=referral&utm_campaign=profile",
+      "domain": "proliferate.com",
+      "gt_identity_status": "unreachable",
+      "home_http_code": 0,
+      "home_final_url": "https://proliferate.com?utm_source=yc&utm_medium=referral&utm_campaign=profile",
+      "home_text_len": 0,
+      "gt_hiring": true,
+      "gt_hiring_status": "verified_waas_direct",
+      "gt_verified_ats": null,
+      "gt_waas_jobs_count": 1,
+      "gt_waas_sample_titles": [
+        "Founding Product Engineer"
+      ],
+      "gt_founders_waas": [
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        }
+      ],
+      "careers_probe": [],
+      "edge_case_tags": [
+        "inaccessible_website",
+        "utm_url_noise"
+      ],
+      "gt_native_jobs_count": 0,
+      "gt_expected_jobs_min": 1
+    },
+    {
+      "slug": "tryjanet",
+      "name": "Janet AI",
+      "batch": "Summer 2025",
+      "operational_status": "Active",
+      "website": "https://janet.ai",
+      "domain": "janet.ai",
+      "gt_identity_status": "unreachable",
+      "home_http_code": 403,
+      "home_final_url": "https://janet.ai",
+      "home_text_len": 0,
+      "gt_hiring": false,
+      "gt_hiring_status": "verified_no_public_board",
+      "gt_verified_ats": null,
+      "gt_waas_jobs_count": 0,
+      "gt_waas_sample_titles": [],
+      "gt_founders_waas": [
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        },
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        }
+      ],
+      "careers_probe": [],
+      "edge_case_tags": [
+        "inaccessible_website",
+        "http_403_bot_block"
+      ],
+      "gt_native_jobs_count": 0,
+      "gt_expected_jobs_min": 0
+    },
+    {
+      "slug": "icracked",
+      "name": "iCracked",
+      "batch": "Winter 2012",
+      "operational_status": "Acquired",
+      "website": "http://icracked.com",
+      "domain": "icracked.com",
+      "gt_identity_status": "unreachable",
+      "home_http_code": 500,
+      "home_final_url": "http://icracked.com",
+      "home_text_len": 0,
+      "gt_hiring": false,
+      "gt_hiring_status": "verified_not_hiring_inactive_or_acquired",
+      "gt_verified_ats": null,
+      "gt_waas_jobs_count": 0,
+      "gt_waas_sample_titles": [],
+      "gt_founders_waas": [
+        {
+          "full_name": "Tony Martin",
+          "title": "Founder/Chief Strategy Officer",
+          "has_s3_avatar": false
+        }
+      ],
+      "careers_probe": [],
+      "edge_case_tags": [
+        "acquired_redirect",
+        "no_longer_hiring"
+      ],
+      "gt_native_jobs_count": 0,
+      "gt_expected_jobs_min": 0
+    },
+    {
+      "slug": "lotas",
+      "name": "Lotas",
+      "batch": "Summer 2025",
+      "operational_status": "Active",
+      "website": "https://www.lotas.ai",
+      "domain": "lotas.ai",
+      "gt_identity_status": "verified_live",
+      "home_http_code": 200,
+      "home_final_url": "https://www.lotas.ai",
+      "home_text_len": 225,
+      "gt_hiring": false,
+      "gt_hiring_status": "verified_no_public_board",
+      "gt_verified_ats": null,
+      "gt_waas_jobs_count": 0,
+      "gt_waas_sample_titles": [],
+      "gt_founders_waas": [
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        },
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        }
+      ],
+      "careers_probe": [
+        {
+          "url": "https://lotas.ai/careers",
+          "code": 200,
+          "final_url": "https://www.lotas.ai/",
+          "text_len": 225,
+          "snippet": "Contact Us - Lotas AI Contact Us Founders Email founders@lotas.ai Jorge Guerra Co-founder & CEO of Lotas Email jorgeguerra@lotas.ai Will Nickols Co-founder & CTO of Lotas Email will@lotas.ai \u00a9 2026 Lotas. All rights reserved."
+        },
+        {
+          "url": "https://lotas.ai/jobs",
+          "code": 200,
+          "final_url": "https://www.lotas.ai/",
+          "text_len": 225,
+          "snippet": "Contact Us - Lotas AI Contact Us Founders Email founders@lotas.ai Jorge Guerra Co-founder & CEO of Lotas Email jorgeguerra@lotas.ai Will Nickols Co-founder & CTO of Lotas Email will@lotas.ai \u00a9 2026 Lotas. All rights reserved."
+        }
+      ],
+      "edge_case_tags": [
+        "careers_redirect_to_homepage",
+        "no_ats"
+      ],
+      "gt_native_jobs_count": 0,
+      "gt_expected_jobs_min": 0
+    },
+    {
+      "slug": "lexius",
+      "name": "Lexius",
+      "batch": "Winter 2026",
+      "operational_status": "Active",
+      "website": "https://www.lexius.ai",
+      "domain": "lexius.ai",
+      "gt_identity_status": "verified_live",
+      "home_http_code": 200,
+      "home_final_url": "https://www.lexius.ai",
+      "home_text_len": 400,
+      "gt_hiring": false,
+      "gt_hiring_status": "verified_no_public_board",
+      "gt_verified_ats": null,
+      "gt_waas_jobs_count": 0,
+      "gt_waas_sample_titles": [],
+      "gt_founders_waas": [
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        },
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        }
+      ],
+      "careers_probe": [
+        {
+          "url": "https://lexius.ai/careers",
+          "code": 200,
+          "final_url": "https://lexius.ai/",
+          "text_len": 500,
+          "snippet": "Lexius \u00b7 Every basket. Accounted for. Manned lanes Self-checkout Results Customers Book a demo Backed by Every basket. Accounted for. Catch what doesn\u2019t get scanned. Book a demo See how it works \u2193 Lane 04 \u00b7 live Unscanned item detected AI v"
+        },
+        {
+          "url": "https://lexius.ai/jobs",
+          "code": 200,
+          "final_url": "https://lexius.ai/",
+          "text_len": 500,
+          "snippet": "Lexius \u00b7 Every basket. Accounted for. Manned lanes Self-checkout Results Customers Book a demo Backed by Every basket. Accounted for. Catch what doesn\u2019t get scanned. Book a demo See how it works \u2193 Lane 04 \u00b7 live Unscanned item detected AI v"
+        }
+      ],
+      "edge_case_tags": [
+        "careers_redirect_to_homepage",
+        "no_ats"
+      ],
+      "gt_native_jobs_count": 0,
+      "gt_expected_jobs_min": 0
+    },
+    {
+      "slug": "autosana",
+      "name": "Autosana",
+      "batch": "Summer 2025",
+      "operational_status": "Active",
+      "website": "https://autosana.ai",
+      "domain": "autosana.ai",
+      "gt_identity_status": "verified_live",
+      "home_http_code": 200,
+      "home_final_url": "https://autosana.ai",
+      "home_text_len": 400,
+      "gt_hiring": true,
+      "gt_hiring_status": "verified_waas_direct",
+      "gt_verified_ats": null,
+      "gt_waas_jobs_count": 1,
+      "gt_waas_sample_titles": [
+        "Founding Engineer"
+      ],
+      "gt_founders_waas": [
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        },
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        }
+      ],
+      "careers_probe": [
+        {
+          "url": "https://autosana.ai/careers",
+          "code": 200,
+          "final_url": "https://autosana.ai/login?next=%2Fcareers",
+          "text_len": 500,
+          "snippet": "Autosana | AI Testing to Ship Faster Back to home Autosana Loading \u00a9 2026 Autosana Trusted by teams serving 450M+ users \u201c Autosana has saved us tens of thousands of dollars in potential lost revenue by alerting us to potential bugs before w"
+        },
+        {
+          "url": "https://autosana.ai/jobs",
+          "code": 200,
+          "final_url": "https://autosana.ai/login?next=%2Fjobs",
+          "text_len": 500,
+          "snippet": "Autosana | AI Testing to Ship Faster Back to home Autosana Loading \u00a9 2026 Autosana Trusted by teams serving 450M+ users \u201c Autosana has saved us tens of thousands of dollars in potential lost revenue by alerting us to potential bugs before w"
+        }
+      ],
+      "edge_case_tags": [
+        "careers_login_redirect",
+        "js_heavy"
+      ],
+      "gt_native_jobs_count": 0,
+      "gt_expected_jobs_min": 1
+    },
+    {
+      "slug": "foresight",
+      "name": "Foresight",
+      "batch": "Spring 2026",
+      "operational_status": "Active",
+      "website": "https://foresight.tt/",
+      "domain": "foresight.tt",
+      "gt_identity_status": "verified_live",
+      "home_http_code": 200,
+      "home_final_url": "https://foresight.tt/",
+      "home_text_len": 400,
+      "gt_hiring": false,
+      "gt_hiring_status": "verified_catchall_homepage_clone",
+      "gt_verified_ats": null,
+      "gt_waas_jobs_count": 0,
+      "gt_waas_sample_titles": [],
+      "gt_founders_waas": [
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        },
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        }
+      ],
+      "careers_probe": [
+        {
+          "url": "https://foresight.tt/careers",
+          "code": 200,
+          "final_url": "https://foresight.tt/careers",
+          "text_len": 500,
+          "snippet": "Foresight - AI-Powered Market Research Consumer testing in minutes, not months Foresight creates AI-powered simulations of your consumers, letting your team test pricing, positioning, packaging, campaigns, and new product concepts on your t"
+        },
+        {
+          "url": "https://foresight.tt/jobs",
+          "code": 200,
+          "final_url": "https://foresight.tt/jobs",
+          "text_len": 500,
+          "snippet": "Foresight - AI-Powered Market Research Consumer testing in minutes, not months Foresight creates AI-powered simulations of your consumers, letting your team test pricing, positioning, packaging, campaigns, and new product concepts on your t"
+        }
+      ],
+      "edge_case_tags": [
+        "http_200_homepage_on_careers",
+        "misleading_ats_collision"
+      ],
+      "gt_native_jobs_count": 0,
+      "gt_native_sample_titles": [],
+      "gt_expected_jobs_min": 0
+    },
+    {
+      "slug": "menza",
+      "name": "Menza",
+      "batch": "Winter 2026",
+      "operational_status": "Active",
+      "website": "https://menza.ai/",
+      "domain": "menza.ai",
+      "gt_identity_status": "verified_live",
+      "home_http_code": 200,
+      "home_final_url": "https://menza.ai/",
+      "home_text_len": 168,
+      "gt_hiring": false,
+      "gt_hiring_status": "verified_no_public_board",
+      "gt_verified_ats": null,
+      "gt_waas_jobs_count": 0,
+      "gt_waas_sample_titles": [],
+      "gt_founders_waas": [
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        },
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        }
+      ],
+      "careers_probe": [
+        {
+          "url": "https://menza.ai/careers",
+          "code": 200,
+          "final_url": "https://menza.ai/careers",
+          "text_len": 168,
+          "snippet": "Menza has been acquired Menza has been acquired. We\u2019ll share the full story soon. Thank you to every customer, investor, and friend who built this with us. \u00a9 2026 Menza"
+        },
+        {
+          "url": "https://menza.ai/jobs",
+          "code": 200,
+          "final_url": "https://menza.ai/jobs",
+          "text_len": 168,
+          "snippet": "Menza has been acquired Menza has been acquired. We\u2019ll share the full story soon. Thank you to every customer, investor, and friend who built this with us. \u00a9 2026 Menza"
+        }
+      ],
+      "edge_case_tags": [
+        "http_200_homepage_on_careers",
+        "js_heavy"
+      ],
+      "gt_native_jobs_count": 0,
+      "gt_expected_jobs_min": 0
+    },
+    {
+      "slug": "nautilus",
+      "name": "Nautilus",
+      "batch": "Summer 2025",
+      "operational_status": "Active",
+      "website": "https://nautilus.co",
+      "domain": "nautilus.co",
+      "gt_identity_status": "verified_live",
+      "home_http_code": 200,
+      "home_final_url": "https://www.nautilus.co/",
+      "home_text_len": 400,
+      "gt_hiring": true,
+      "gt_hiring_status": "verified_waas_direct",
+      "gt_verified_ats": null,
+      "gt_waas_jobs_count": 7,
+      "gt_waas_sample_titles": [
+        "Technical Support Engineer",
+        "Account Executive",
+        "Senior BDR",
+        "Customer Success Manager",
+        "BDR",
+        "Implementation Specialist"
+      ],
+      "gt_founders_waas": [
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        },
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        }
+      ],
+      "careers_probe": [
+        {
+          "url": "https://nautilus.co/careers",
+          "code": 200,
+          "final_url": "https://www.nautilus.co/careers",
+          "text_len": 500,
+          "snippet": "Careers | Nautilus Carwash Con East (NRCC) \u00b7 Meet the Nautilus team at Booths 753 & 754 in Atlantic City , Oct 6\u20137. Book a meeting Dismiss Products Features Pricing Blog About Book a demo Help us modernize the car wash industry Building a g"
+        },
+        {
+          "url": "https://nautilus.co/jobs",
+          "code": 404,
+          "final_url": "https://www.nautilus.co/jobs",
+          "text_len": 0,
+          "snippet": ""
+        }
+      ],
+      "edge_case_tags": [
+        "http_200_homepage_on_careers"
+      ],
+      "gt_native_jobs_count": 0,
+      "gt_expected_jobs_min": 7
+    },
+    {
+      "slug": "liva-ai",
+      "name": "Liva AI",
+      "batch": "Summer 2025",
+      "operational_status": "Active",
+      "website": "https://www.theliva.ai",
+      "domain": "theliva.ai",
+      "gt_identity_status": "verified_live",
+      "home_http_code": 200,
+      "home_final_url": "https://www.theliva.ai",
+      "home_text_len": 7,
+      "gt_hiring": false,
+      "gt_hiring_status": "verified_no_public_board",
+      "gt_verified_ats": null,
+      "gt_waas_jobs_count": 0,
+      "gt_waas_sample_titles": [],
+      "gt_founders_waas": [
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        },
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        }
+      ],
+      "careers_probe": [
+        {
+          "url": "https://theliva.ai/careers",
+          "code": 200,
+          "final_url": "https://www.theliva.ai/careers",
+          "text_len": 7,
+          "snippet": "Liva AI"
+        },
+        {
+          "url": "https://theliva.ai/jobs",
+          "code": 200,
+          "final_url": "https://www.theliva.ai/jobs",
+          "text_len": 7,
+          "snippet": "Liva AI"
+        }
+      ],
+      "edge_case_tags": [
+        "js_heavy_spa",
+        "rebranded"
+      ],
+      "gt_native_jobs_count": 0,
+      "gt_expected_jobs_min": 0
+    },
+    {
+      "slug": "slashy",
+      "name": "Slashy",
+      "batch": "Summer 2025",
+      "operational_status": "Active",
+      "website": "https://www.slashy.com/",
+      "domain": "slashy.com",
+      "gt_identity_status": "verified_live",
+      "home_http_code": 200,
+      "home_final_url": "https://www.slashy.com/",
+      "home_text_len": 6,
+      "gt_hiring": true,
+      "gt_hiring_status": "verified_native_html_direct",
+      "gt_verified_ats": null,
+      "gt_waas_jobs_count": 0,
+      "gt_waas_sample_titles": [],
+      "gt_founders_waas": [
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        },
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        }
+      ],
+      "careers_probe": [
+        {
+          "url": "https://slashy.com/careers",
+          "code": 200,
+          "final_url": "https://www.slashy.com/careers",
+          "text_len": 500,
+          "snippet": "Careers at Slashy Product Enterprise Pricing Security Log in Get started Careers We build Slashy. Slashy is an email client that drafts your replies, books your meetings and keeps track of your follow-ups. People spend a lot of time using i"
+        },
+        {
+          "url": "https://slashy.com/jobs",
+          "code": 200,
+          "final_url": "https://www.slashy.com/jobs",
+          "text_len": 6,
+          "snippet": "Slashy"
+        }
+      ],
+      "edge_case_tags": [
+        "js_heavy_spa",
+        "no_ats_native"
+      ],
+      "gt_native_jobs_count": 4,
+      "gt_native_sample_titles": [
+        "Founding Engineer",
+        "Founding Design Engineer",
+        "Founding Designer",
+        "Generalist"
+      ],
+      "gt_expected_jobs_min": 4
+    },
+    {
+      "slug": "dedalus-labs",
+      "name": "Dedalus Labs",
+      "batch": "Summer 2025",
+      "operational_status": "Active",
+      "website": "https://www.dedaluslabs.ai/",
+      "domain": "dedaluslabs.ai",
+      "gt_identity_status": "verified_live",
+      "home_http_code": 200,
+      "home_final_url": "https://www.dedaluslabs.ai/",
+      "home_text_len": 40,
+      "gt_hiring": true,
+      "gt_hiring_status": "verified_waas_direct",
+      "gt_verified_ats": null,
+      "gt_waas_jobs_count": 4,
+      "gt_waas_sample_titles": [
+        "Systems Engineer Intern / Co-op",
+        "Systems Engineer",
+        "Platform Engineer",
+        "Platform Engineer Intern / Co-op"
+      ],
+      "gt_founders_waas": [
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        },
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        }
+      ],
+      "careers_probe": [
+        {
+          "url": "https://dedaluslabs.ai/careers",
+          "code": 200,
+          "final_url": "https://www.dedaluslabs.ai/careers",
+          "text_len": 22,
+          "snippet": "Careers | Dedalus Labs"
+        },
+        {
+          "url": "https://dedaluslabs.ai/jobs",
+          "code": 404,
+          "final_url": "https://www.dedaluslabs.ai/jobs",
+          "text_len": 0,
+          "snippet": ""
+        }
+      ],
+      "edge_case_tags": [
+        "js_heavy_spa",
+        "ashby_ats"
+      ],
+      "gt_native_jobs_count": 0,
+      "gt_expected_jobs_min": 4
+    },
+    {
+      "slug": "tornyol",
+      "name": "Tornyol",
+      "batch": "Fall 2025",
+      "operational_status": "Active",
+      "website": "https://tornyol.com/",
+      "domain": "tornyol.com",
+      "gt_identity_status": "verified_live",
+      "home_http_code": 200,
+      "home_final_url": "https://tornyol.com/",
+      "home_text_len": 38,
+      "gt_hiring": false,
+      "gt_hiring_status": "verified_no_public_board",
+      "gt_verified_ats": null,
+      "gt_waas_jobs_count": 0,
+      "gt_waas_sample_titles": [],
+      "gt_founders_waas": [
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        },
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        }
+      ],
+      "careers_probe": [
+        {
+          "url": "https://tornyol.com/careers",
+          "code": 200,
+          "final_url": "https://tornyol.com/careers",
+          "text_len": 38,
+          "snippet": "Tornyol \u2014 Mosquito killing micro-drone"
+        },
+        {
+          "url": "https://tornyol.com/jobs",
+          "code": 200,
+          "final_url": "https://tornyol.com/jobs",
+          "text_len": 38,
+          "snippet": "Tornyol \u2014 Mosquito killing micro-drone"
+        }
+      ],
+      "edge_case_tags": [
+        "js_heavy_spa",
+        "poorly_structured_html",
+        "no_ats_native"
+      ],
+      "gt_native_jobs_count": 0,
+      "gt_expected_jobs_min": 0
+    },
+    {
+      "slug": "kita",
+      "name": "Kita",
+      "batch": "Winter 2026",
+      "operational_status": "Active",
+      "website": "https://www.kita.ai/",
+      "domain": "kita.ai",
+      "gt_identity_status": "verified_live",
+      "home_http_code": 200,
+      "home_final_url": "https://www.kita.ai/",
+      "home_text_len": 400,
+      "gt_hiring": true,
+      "gt_hiring_status": "verified_native_html_direct",
+      "gt_verified_ats": null,
+      "gt_waas_jobs_count": 0,
+      "gt_waas_sample_titles": [],
+      "gt_founders_waas": [
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        },
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        }
+      ],
+      "careers_probe": [
+        {
+          "url": "https://kita.ai/careers",
+          "code": 200,
+          "final_url": "https://www.kita.ai/careers",
+          "text_len": 500,
+          "snippet": "Careers | Kita Documents in lending Products AI Underwriter Your best credit officer\u2019s judgment, on every file. AI Credit Officer Chases the paperwork so your team doesn\u2019t. Intelligent LOS Every product in one system. Kita Capture Reads the"
+        },
+        {
+          "url": "https://kita.ai/jobs",
+          "code": 404,
+          "final_url": "https://www.kita.ai/jobs",
+          "text_len": 0,
+          "snippet": ""
+        }
+      ],
+      "edge_case_tags": [
+        "product_vs_job_confusion",
+        "cta_link_noise",
+        "no_ats_native"
+      ],
+      "gt_native_jobs_count": 4,
+      "gt_native_sample_titles": [
+        "Chief of Staff",
+        "Founding Engineer",
+        "Founding GTM",
+        "Senior Underwriting Consultant \u2014 Product Advisory"
+      ],
+      "gt_expected_jobs_min": 4
+    },
+    {
+      "slug": "operon",
+      "name": "Operon",
+      "batch": "Winter 2027",
+      "operational_status": "Active",
+      "website": "https://operonsolutions.com/en",
+      "domain": "operonsolutions.com",
+      "gt_identity_status": "verified_live",
+      "home_http_code": 200,
+      "home_final_url": "https://operonsolutions.com/en",
+      "home_text_len": 400,
+      "gt_hiring": true,
+      "gt_hiring_status": "verified_waas_direct",
+      "gt_verified_ats": null,
+      "gt_waas_jobs_count": 1,
+      "gt_waas_sample_titles": [
+        "Founding FDE"
+      ],
+      "gt_founders_waas": [
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        }
+      ],
+      "careers_probe": [
+        {
+          "url": "https://operonsolutions.com/careers",
+          "code": 200,
+          "final_url": "https://operonsolutions.com/en/careers",
+          "text_len": 500,
+          "snippet": "Careers \u2014 Operon New AI employees built for your company, live in three weeks. On average, what we deploy saves $2.8M a year. Live in three weeks How we deploy \u2192 Industries Platform Private equity Resources Company \u7e41\u4e2d Book a demo By industr"
+        },
+        {
+          "url": "https://operonsolutions.com/jobs",
+          "code": 404,
+          "final_url": "https://operonsolutions.com/en/jobs",
+          "text_len": 0,
+          "snippet": ""
+        }
+      ],
+      "edge_case_tags": [
+        "poorly_structured_html",
+        "pipe_separated_cards",
+        "waas_and_native"
+      ],
+      "gt_native_jobs_count": 0,
+      "gt_expected_jobs_min": 1
+    },
+    {
+      "slug": "colony",
+      "name": "Colony",
+      "batch": "Winter 2027",
+      "operational_status": "Active",
+      "website": "https://colony.tech",
+      "domain": "colony.tech",
+      "gt_identity_status": "verified_live",
+      "home_http_code": 200,
+      "home_final_url": "https://colony.tech",
+      "home_text_len": 243,
+      "gt_hiring": true,
+      "gt_hiring_status": "verified_waas_direct",
+      "gt_verified_ats": null,
+      "gt_waas_jobs_count": 1,
+      "gt_waas_sample_titles": [
+        "Founding Engineer Co-op"
+      ],
+      "gt_founders_waas": [
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        },
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        },
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        }
+      ],
+      "careers_probe": [
+        {
+          "url": "https://colony.tech/careers",
+          "code": 200,
+          "final_url": "https://colony.tech/careers",
+          "text_len": 500,
+          "snippet": "Careers World Models Company Work with us \u2630 > About Our Mission Leadership > Careers Recruitment World Models Company \u25b8 About Mission Leadership Careers Work with us Company / Careers Build systems that operate where people cannot. Colony i"
+        },
+        {
+          "url": "https://colony.tech/jobs",
+          "code": 404,
+          "final_url": "https://colony.tech/jobs",
+          "text_len": 0,
+          "snippet": ""
+        }
+      ],
+      "edge_case_tags": [
+        "poorly_structured_html",
+        "undisclosed_funding",
+        "waas_and_native"
+      ],
+      "gt_native_jobs_count": 0,
+      "gt_expected_jobs_min": 1
+    },
+    {
+      "slug": "efference",
+      "name": "Efference",
+      "batch": "Fall 2025",
+      "operational_status": "Active",
+      "website": "https://efference.ai",
+      "domain": "efference.ai",
+      "gt_identity_status": "verified_live",
+      "home_http_code": 200,
+      "home_final_url": "https://efference.ai",
+      "home_text_len": 400,
+      "gt_hiring": true,
+      "gt_hiring_status": "verified_native_html_direct",
+      "gt_verified_ats": null,
+      "gt_waas_jobs_count": 0,
+      "gt_waas_sample_titles": [],
+      "gt_founders_waas": [
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        }
+      ],
+      "careers_probe": [
+        {
+          "url": "https://efference.ai/careers",
+          "code": 200,
+          "final_url": "https://efference.ai/careers/",
+          "text_len": 500,
+          "snippet": "Careers | Help us build off-device | Efference Skip to content Products Products Cameras and scheduled uplink for off-device inference and training. Hardware Mono Stereo Node December 2026 Developers Developers Guides, APIs, and integration"
+        },
+        {
+          "url": "https://efference.ai/jobs",
+          "code": 404,
+          "final_url": "https://efference.ai/jobs",
+          "text_len": 0,
+          "snippet": ""
+        }
+      ],
+      "edge_case_tags": [
+        "no_ats_native",
+        "high_volume_native_cards"
+      ],
+      "gt_native_jobs_count": 34,
+      "gt_native_sample_titles": [
+        "Image Processing Engineer, Video Stabilization & Motion Estimation"
+      ],
+      "gt_expected_jobs_min": 34
+    },
+    {
+      "slug": "goldbridge",
+      "name": "Goldbridge",
+      "batch": "Fall 2025",
+      "operational_status": "Active",
+      "website": "https://www.goldbridgebanking.com/",
+      "domain": "goldbridgebanking.com",
+      "gt_identity_status": "verified_live",
+      "home_http_code": 200,
+      "home_final_url": "https://www.trygoldbridge.com/",
+      "home_text_len": 400,
+      "gt_hiring": false,
+      "gt_hiring_status": "verified_no_public_board",
+      "gt_verified_ats": null,
+      "gt_waas_jobs_count": 0,
+      "gt_waas_sample_titles": [],
+      "gt_founders_waas": [
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        },
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        }
+      ],
+      "careers_probe": [
+        {
+          "url": "https://trygoldbridge.com/careers",
+          "code": 404,
+          "final_url": "https://www.trygoldbridge.com/careers",
+          "text_len": 0,
+          "snippet": ""
+        },
+        {
+          "url": "https://trygoldbridge.com/jobs",
+          "code": 404,
+          "final_url": "https://www.trygoldbridge.com/jobs",
+          "text_len": 0,
+          "snippet": ""
+        }
+      ],
+      "edge_case_tags": [
+        "no_ats_native",
+        "rebranded"
+      ],
+      "gt_native_jobs_count": 0,
+      "gt_expected_jobs_min": 0
+    },
+    {
+      "slug": "autostep",
+      "name": "Autostep",
+      "batch": "Spring 2026",
+      "operational_status": "Active",
+      "website": "https://autostep.ai/",
+      "domain": "autostep.ai",
+      "gt_identity_status": "verified_live",
+      "home_http_code": 200,
+      "home_final_url": "https://autostep.ai/",
+      "home_text_len": 400,
+      "gt_hiring": true,
+      "gt_hiring_status": "verified_waas_direct",
+      "gt_verified_ats": null,
+      "gt_waas_jobs_count": 3,
+      "gt_waas_sample_titles": [
+        "Founding Engineer, ML + Forward Deployment",
+        "Founding GTM/SDR",
+        "SWE/AI Engineer/FDE Contractor"
+      ],
+      "gt_founders_waas": [
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        }
+      ],
+      "careers_probe": [
+        {
+          "url": "https://autostep.ai/careers",
+          "code": 404,
+          "final_url": "https://autostep.ai/careers",
+          "text_len": 0,
+          "snippet": ""
+        },
+        {
+          "url": "https://autostep.ai/jobs",
+          "code": 404,
+          "final_url": "https://autostep.ai/jobs",
+          "text_len": 0,
+          "snippet": ""
+        }
+      ],
+      "edge_case_tags": [
+        "dover_ats",
+        "no_primary_funding"
+      ],
+      "gt_native_jobs_count": 0,
+      "gt_expected_jobs_min": 3
+    },
+    {
+      "slug": "checkr",
+      "name": "Checkr",
+      "batch": "Summer 2014",
+      "operational_status": "Active",
+      "website": "http://www.checkr.com",
+      "domain": "checkr.com",
+      "gt_identity_status": "verified_live",
+      "home_http_code": 200,
+      "home_final_url": "https://checkr.com/",
+      "home_text_len": 400,
+      "gt_hiring": true,
+      "gt_hiring_status": "verified_waas_direct",
+      "gt_verified_ats": null,
+      "gt_waas_jobs_count": 5,
+      "gt_waas_sample_titles": [
+        "Senior Software Engineer, Incubator",
+        "Staff Software Engineer",
+        "Staff Software Engineer",
+        "Product Finance & Strategy Manager",
+        "Senior Software Engineer, Trust"
+      ],
+      "gt_founders_waas": [
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        },
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        }
+      ],
+      "careers_probe": [
+        {
+          "url": "https://checkr.com/careers",
+          "code": 200,
+          "final_url": "https://checkr.com/company/careers",
+          "text_len": 500,
+          "snippet": "Careers | Checkr Contact support My background check Log in Customer login Candidate login Profile login Products Solutions Developers Resources Pricing Sign up Talk to sales Sign up Products Solutions Developers Resources Pricing Sign up T"
+        },
+        {
+          "url": "https://checkr.com/jobs",
+          "code": 200,
+          "final_url": "https://checkr.com/company/careers",
+          "text_len": 500,
+          "snippet": "Careers | Checkr Contact support My background check Log in Customer login Candidate login Profile login Products Solutions Developers Resources Pricing Sign up Talk to sales Sign up Products Solutions Developers Resources Pricing Sign up T"
+        }
+      ],
+      "edge_case_tags": [
+        "greenhouse_ats",
+        "large_board"
+      ],
+      "gt_native_jobs_count": 0,
+      "gt_expected_jobs_min": 5
+    },
+    {
+      "slug": "postscript",
+      "name": "Postscript",
+      "batch": "Winter 2019",
+      "operational_status": "Active",
+      "website": "https://postscript.io",
+      "domain": "postscript.io",
+      "gt_identity_status": "verified_live",
+      "home_http_code": 200,
+      "home_final_url": "https://postscript.io",
+      "home_text_len": 400,
+      "gt_hiring": true,
+      "gt_hiring_status": "verified_waas_direct",
+      "gt_verified_ats": null,
+      "gt_waas_jobs_count": 7,
+      "gt_waas_sample_titles": [
+        "Senior Product Marketing Manager",
+        "Head of Growth",
+        "Senior Fullstack Engineer, Customer Context",
+        "Sales Engineer",
+        "Lead Product Counsel (AI, Data & Privacy)",
+        "Senior Software Engineer, Full Stack (80% backend)"
+      ],
+      "gt_founders_waas": [
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        },
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        },
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        }
+      ],
+      "careers_probe": [
+        {
+          "url": "https://postscript.io/careers",
+          "code": 200,
+          "final_url": "https://postscript.io/careers",
+          "text_len": 500,
+          "snippet": "Careers at Postscript Skip to main content Platform Top Solutions What's new Pricing Resources Login Book a Demo Foundation Postscript AI AI-native foundation and products that make you more money ACP Agentic Context Platform that puts your"
+        },
+        {
+          "url": "https://postscript.io/jobs",
+          "code": 404,
+          "final_url": "https://postscript.io/jobs",
+          "text_len": 0,
+          "snippet": ""
+        }
+      ],
+      "edge_case_tags": [
+        "greenhouse_ats"
+      ],
+      "gt_native_jobs_count": 0,
+      "gt_expected_jobs_min": 7
+    },
+    {
+      "slug": "multiply-labs",
+      "name": "Multiply Labs",
+      "batch": "Summer 2016",
+      "operational_status": "Active",
+      "website": "http://multiplylabs.com/",
+      "domain": "multiplylabs.com",
+      "gt_identity_status": "verified_live",
+      "home_http_code": 200,
+      "home_final_url": "https://www.multiplylabs.com/",
+      "home_text_len": 400,
+      "gt_hiring": false,
+      "gt_hiring_status": "verified_open_applications_only_no_specific_role",
+      "gt_verified_ats": null,
+      "gt_waas_jobs_count": 0,
+      "gt_waas_sample_titles": [],
+      "gt_founders_waas": [
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        },
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        }
+      ],
+      "careers_probe": [
+        {
+          "url": "https://multiplylabs.com/careers",
+          "code": 200,
+          "final_url": "https://www.multiplylabs.com/careers",
+          "text_len": 500,
+          "snippet": "Careers | Multiply Labs We\u2019re proud to announce our Announcing our $75M Series B , led by NantWorks with participation from AstraZeneca, Lingotto, and more . Read the release \u2192 \u00d7 Product Team Careers News Contact Now Hiring Let's build adva"
+        },
+        {
+          "url": "https://multiplylabs.com/jobs",
+          "code": 404,
+          "final_url": "https://www.multiplylabs.com/jobs",
+          "text_len": 0,
+          "snippet": ""
+        }
+      ],
+      "edge_case_tags": [
+        "lever_ats",
+        "open_application_noise"
+      ],
+      "gt_native_jobs_count": 0,
+      "gt_native_sample_titles": [],
+      "gt_expected_jobs_min": 0
+    },
+    {
+      "slug": "skyways",
+      "name": "Skyways",
+      "batch": "Summer 2017",
+      "operational_status": "Active",
+      "website": "http://skyways.com",
+      "domain": "skyways.com",
+      "gt_identity_status": "verified_live",
+      "home_http_code": 200,
+      "home_final_url": "https://www.skyways.com/",
+      "home_text_len": 400,
+      "gt_hiring": true,
+      "gt_hiring_status": "verified_ats_direct",
+      "gt_verified_ats": {
+        "provider": "lever",
+        "slug": "skyways",
+        "jobs_count": 18,
+        "sample_titles": [
+          "Autonomy Lead",
+          "Director of Hardware",
+          "Director of Production",
+          "Director of Software",
+          "Flight Test Operator",
+          "Lead Reliability Engineer",
+          "Love Aviation? Apply Today!",
+          "Manufacturing Technician"
+        ]
+      },
+      "gt_waas_jobs_count": 2,
+      "gt_waas_sample_titles": [
+        "Senior Software Engineer",
+        "Senior ML/AI/CV Software Engineer"
+      ],
+      "gt_founders_waas": [
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        }
+      ],
+      "careers_probe": [
+        {
+          "url": "https://skyways.com/careers",
+          "code": 200,
+          "final_url": "https://www.skyways.com/careers",
+          "text_len": 500,
+          "snippet": "Skyways | Careers: Autonomous Aircraft Jobs Skip to content Privacy choices We use cookies and similar technologies to collect information about your visits and how you interact with our website, and to deliver and measure targeted advertis"
+        },
+        {
+          "url": "https://skyways.com/jobs",
+          "code": 404,
+          "final_url": "https://www.skyways.com/jobs",
+          "text_len": 0,
+          "snippet": ""
+        }
+      ],
+      "edge_case_tags": [
+        "lever_ats"
+      ],
+      "gt_native_jobs_count": 0,
+      "gt_expected_jobs_min": 18
+    },
+    {
+      "slug": "abstra",
+      "name": "Abstra",
+      "batch": "Summer 2021",
+      "operational_status": "Active",
+      "website": "https://abstra.io",
+      "domain": "abstra.io",
+      "gt_identity_status": "verified_live",
+      "home_http_code": 200,
+      "home_final_url": "https://www.abstra.io/",
+      "home_text_len": 47,
+      "gt_hiring": false,
+      "gt_hiring_status": "verified_no_public_board",
+      "gt_verified_ats": null,
+      "gt_waas_jobs_count": 0,
+      "gt_waas_sample_titles": [],
+      "gt_founders_waas": [
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        }
+      ],
+      "careers_probe": [
+        {
+          "url": "https://abstra.io/careers",
+          "code": 404,
+          "final_url": "https://www.abstra.io/careers",
+          "text_len": 0,
+          "snippet": ""
+        },
+        {
+          "url": "https://abstra.io/jobs",
+          "code": 200,
+          "final_url": "https://www.abstra.io/en/product-tour",
+          "text_len": 0,
+          "snippet": ""
+        }
+      ],
+      "edge_case_tags": [
+        "bamboohr_ats",
+        "no_longer_hiring_flag_mismatch"
+      ],
+      "gt_native_jobs_count": 0,
+      "gt_expected_jobs_min": 0
+    },
+    {
+      "slug": "vector-legal",
+      "name": "Vector Legal",
+      "batch": "Winter 2026",
+      "operational_status": "Active",
+      "website": "https://vectorlegal.com",
+      "domain": "vectorlegal.com",
+      "gt_identity_status": "verified_live",
+      "home_http_code": 200,
+      "home_final_url": "https://www.vectorlegal.com/",
+      "home_text_len": 400,
+      "gt_hiring": true,
+      "gt_hiring_status": "verified_waas_direct",
+      "gt_verified_ats": null,
+      "gt_waas_jobs_count": 7,
+      "gt_waas_sample_titles": [
+        "Founding Engineer",
+        "Founding AI Engineer",
+        "ECVC Associate",
+        "Senior Corporate Counsel",
+        "Junior Commercial Counsel",
+        "Executive Assistant & Office Manager"
+      ],
+      "gt_founders_waas": [
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        },
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        }
+      ],
+      "careers_probe": [
+        {
+          "url": "https://vectorlegal.com/careers",
+          "code": 200,
+          "final_url": "https://www.vectorlegal.com/careers",
+          "text_len": 500,
+          "snippet": "Careers at an AI-Native Law Firm | Vector Legal Careers at an AI-Native Law Firm Join Vector Legal, the AI-native law firm for startups and investors. Open roles across counsel, engineering, and go-to-market in San Francisco. About Vector L"
+        },
+        {
+          "url": "https://vectorlegal.com/jobs",
+          "code": 404,
+          "final_url": "https://www.vectorlegal.com/jobs",
+          "text_len": 0,
+          "snippet": ""
+        }
+      ],
+      "edge_case_tags": [
+        "rippling_ats",
+        "missing_salary"
+      ],
+      "gt_native_jobs_count": 0,
+      "gt_expected_jobs_min": 7
+    },
+    {
+      "slug": "caddy",
+      "name": "Caddy",
+      "batch": "Fall 2025",
+      "operational_status": "Active",
+      "website": "https://caddy.app/",
+      "domain": "caddy.app",
+      "gt_identity_status": "verified_live",
+      "home_http_code": 200,
+      "home_final_url": "https://caddy.app/",
+      "home_text_len": 400,
+      "gt_hiring": true,
+      "gt_hiring_status": "verified_ats_direct",
+      "gt_verified_ats": {
+        "provider": "rippling",
+        "slug": "caddy",
+        "jobs_count": 1,
+        "sample_titles": [
+          "Member of Technical Staff"
+        ]
+      },
+      "gt_waas_jobs_count": 0,
+      "gt_waas_sample_titles": [],
+      "gt_founders_waas": [
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        },
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        }
+      ],
+      "careers_probe": [
+        {
+          "url": "https://caddy.app/careers",
+          "code": 404,
+          "final_url": "https://caddy.app/careers",
+          "text_len": 0,
+          "snippet": ""
+        },
+        {
+          "url": "https://caddy.app/jobs",
+          "code": 404,
+          "final_url": "https://caddy.app/jobs",
+          "text_len": 0,
+          "snippet": ""
+        }
+      ],
+      "edge_case_tags": [
+        "rippling_ats"
+      ],
+      "gt_native_jobs_count": 0,
+      "gt_expected_jobs_min": 1
+    },
+    {
+      "slug": "clara-2",
+      "name": "Clara",
+      "batch": "Spring 2026",
+      "operational_status": "Active",
+      "website": "http://askclara.com",
+      "domain": "askclara.com",
+      "gt_identity_status": "verified_live",
+      "home_http_code": 200,
+      "home_final_url": "https://askclara.com/",
+      "home_text_len": 400,
+      "gt_hiring": true,
+      "gt_hiring_status": "verified_waas_direct",
+      "gt_verified_ats": null,
+      "gt_waas_jobs_count": 2,
+      "gt_waas_sample_titles": [
+        "Founding AI Engineer (Healthcare)",
+        "Founding full-stack growth Engineer"
+      ],
+      "gt_founders_waas": [
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        },
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        },
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        }
+      ],
+      "careers_probe": [
+        {
+          "url": "https://askclara.com/careers",
+          "code": 404,
+          "final_url": "https://askclara.com/careers",
+          "text_len": 0,
+          "snippet": ""
+        },
+        {
+          "url": "https://askclara.com/jobs",
+          "code": 404,
+          "final_url": "https://askclara.com/jobs",
+          "text_len": 0,
+          "snippet": ""
+        }
+      ],
+      "edge_case_tags": [
+        "waas_only",
+        "misleading_ats_collision",
+        "rebranded"
+      ],
+      "gt_native_jobs_count": 0,
+      "gt_expected_jobs_min": 2
+    },
+    {
+      "slug": "twentytwo",
+      "name": "TwentyTwo",
+      "batch": "Summer 2025",
+      "operational_status": "Active",
+      "website": "https://twentytwo.bio/",
+      "domain": "twentytwo.bio",
+      "gt_identity_status": "verified_live",
+      "home_http_code": 200,
+      "home_final_url": "https://www.twentytwo.bio/",
+      "home_text_len": 400,
+      "gt_hiring": false,
+      "gt_hiring_status": "verified_joining_latchbio_marquee_only",
+      "gt_verified_ats": null,
+      "gt_waas_jobs_count": 0,
+      "gt_waas_sample_titles": [],
+      "gt_founders_waas": [
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        }
+      ],
+      "careers_probe": [
+        {
+          "url": "https://twentytwo.bio/careers",
+          "code": 200,
+          "final_url": "https://www.twentytwo.bio/careers",
+          "text_len": 500,
+          "snippet": "TwentyTwo \u2014 Biosecurity for Life Sciences TwentyTwo is joining LatchBio \u25c6 Same mission \u2014 defending the bioeconomy \u25c6 TwentyTwo is joining LatchBio \u25c6 Same mission \u2014 defending the bioeconomy \u25c6 TwentyTwo is joining LatchBio \u25c6 Same mission \u2014 def"
+        },
+        {
+          "url": "https://twentytwo.bio/jobs",
+          "code": 404,
+          "final_url": "https://www.twentytwo.bio/jobs",
+          "text_len": 0,
+          "snippet": ""
+        }
+      ],
+      "edge_case_tags": [
+        "misleading_partner_ats_marquee",
+        "undisclosed_funding"
+      ],
+      "gt_native_jobs_count": 0,
+      "gt_native_sample_titles": [],
+      "gt_expected_jobs_min": 0
+    },
+    {
+      "slug": "f2",
+      "name": "F2",
+      "batch": "Summer 2025",
+      "operational_status": "Active",
+      "website": "http://f2.ai",
+      "domain": "f2.ai",
+      "gt_identity_status": "verified_live",
+      "home_http_code": 200,
+      "home_final_url": "https://f2.ai/",
+      "home_text_len": 400,
+      "gt_hiring": true,
+      "gt_hiring_status": "verified_waas_direct",
+      "gt_verified_ats": null,
+      "gt_waas_jobs_count": 3,
+      "gt_waas_sample_titles": [
+        "Senior Software Engineer",
+        "AI Deployment Strategist",
+        "Staff Software Engineer, Frontend"
+      ],
+      "gt_founders_waas": [
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        }
+      ],
+      "careers_probe": [
+        {
+          "url": "https://f2.ai/careers",
+          "code": 200,
+          "final_url": "https://jobs.ashbyhq.com/f2-ai",
+          "text_len": 54,
+          "snippet": "F2 Jobs You need to enable JavaScript to run this app."
+        },
+        {
+          "url": "https://f2.ai/jobs",
+          "code": 404,
+          "final_url": "https://f2.ai/jobs",
+          "text_len": 0,
+          "snippet": ""
+        }
+      ],
+      "edge_case_tags": [
+        "misleading_partner_ats_marquee"
+      ],
+      "gt_native_jobs_count": 0,
+      "gt_expected_jobs_min": 3
+    },
+    {
+      "slug": "blue",
+      "name": "Blue",
+      "batch": "Summer 2025",
+      "operational_status": "Active",
+      "website": "https://heyblue.com/",
+      "domain": "heyblue.com",
+      "gt_identity_status": "verified_live",
+      "home_http_code": 200,
+      "home_final_url": "https://heyblue.com/",
+      "home_text_len": 400,
+      "gt_hiring": true,
+      "gt_hiring_status": "verified_waas_direct",
+      "gt_verified_ats": null,
+      "gt_waas_jobs_count": 7,
+      "gt_waas_sample_titles": [
+        "ML Engineer (Expression of Interest)",
+        "Senior Security Engineer (Expression of Interest)",
+        "Software Engineer - Agents - Mid level to Staff/Manager (Expression of Interest)",
+        "Senior/Staff AOSP Platform Engineer (Expression of Interest)",
+        "Senior/Staff Backend Engineer (Expression of Interest)",
+        "Founding Product Designer (Expression of Interest)"
+      ],
+      "gt_founders_waas": [
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        },
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        },
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        }
+      ],
+      "careers_probe": [
+        {
+          "url": "https://heyblue.com/careers",
+          "code": 200,
+          "final_url": "https://heyblue.com/careers",
+          "text_len": 500,
+          "snippet": "Careers \u00b7 Blue \u2190 The Blue Phone FAQs Privacy & Security About us Explore Batch 2 Careers Build the phone that does the work For 20 years, your phone has been a grid of apps you operate manually. We\u2019re building the phone that does the work f"
+        },
+        {
+          "url": "https://heyblue.com/jobs",
+          "code": 404,
+          "final_url": "https://heyblue.com/jobs",
+          "text_len": 0,
+          "snippet": ""
+        }
+      ],
+      "edge_case_tags": [
+        "misleading_ats_collision",
+        "rebranded"
+      ],
+      "gt_native_jobs_count": 0,
+      "gt_expected_jobs_min": 7
+    },
+    {
+      "slug": "icarus",
+      "name": "Icarus",
+      "batch": "Fall 2025",
+      "operational_status": "Active",
+      "website": "https://www.icarus.one/",
+      "domain": "icarus.one",
+      "gt_identity_status": "verified_live",
+      "home_http_code": 200,
+      "home_final_url": "https://www.icarus.one/",
+      "home_text_len": 36,
+      "gt_hiring": true,
+      "gt_hiring_status": "verified_waas_direct",
+      "gt_verified_ats": null,
+      "gt_waas_jobs_count": 30,
+      "gt_waas_sample_titles": [
+        "Founding Recruiter",
+        "Software Engineer (Generalist)",
+        "Tech Ops Lead",
+        "GNC Engineer",
+        "Electrical Engineer",
+        "Embedded Software Engineer"
+      ],
+      "gt_founders_waas": [
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        }
+      ],
+      "careers_probe": [
+        {
+          "url": "https://icarus.one/careers",
+          "code": 404,
+          "final_url": "https://icarus.one/careers",
+          "text_len": 0,
+          "snippet": ""
+        },
+        {
+          "url": "https://icarus.one/jobs",
+          "code": 404,
+          "final_url": "https://icarus.one/jobs",
+          "text_len": 0,
+          "snippet": ""
+        }
+      ],
+      "edge_case_tags": [
+        "misleading_ats_collision",
+        "js_heavy_spa"
+      ],
+      "gt_native_jobs_count": 0,
+      "gt_expected_jobs_min": 30
+    },
+    {
+      "slug": "wafer",
+      "name": "Wafer",
+      "batch": "Summer 2025",
+      "operational_status": "Active",
+      "website": "https://www.wafer.ai",
+      "domain": "afer.ai",
+      "gt_identity_status": "verified_live",
+      "home_http_code": 200,
+      "home_final_url": "https://www.wafer.ai",
+      "home_text_len": 400,
+      "gt_hiring": true,
+      "gt_hiring_status": "verified_ats_direct",
+      "gt_verified_ats": {
+        "provider": "ashby",
+        "slug": "wafer",
+        "jobs_count": 11,
+        "sample_titles": [
+          "Member of Technical Staff",
+          "Operations, Compute",
+          "Head of Talent",
+          "Account Executive, AI Native",
+          "Compliance Lead",
+          "Member of Technical Staff, Security",
+          "Head of Finance",
+          "Developer Advocate"
+        ]
+      },
+      "gt_waas_jobs_count": 0,
+      "gt_waas_sample_titles": [],
+      "gt_founders_waas": [
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        },
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        }
+      ],
+      "careers_probe": [
+        {
+          "url": "https://afer.ai/careers",
+          "code": 200,
+          "final_url": "https://afer.ai/careers",
+          "text_len": 69,
+          "snippet": "afer.ai - This website is for sale! - afer Resources and Information."
+        },
+        {
+          "url": "https://afer.ai/jobs",
+          "code": 200,
+          "final_url": "https://afer.ai/jobs",
+          "text_len": 69,
+          "snippet": "afer.ai - This website is for sale! - afer Resources and Information."
+        }
+      ],
+      "edge_case_tags": [
+        "rebranded",
+        "ashby_ats"
+      ],
+      "gt_native_jobs_count": 0,
+      "gt_expected_jobs_min": 11
+    },
+    {
+      "slug": "gusto",
+      "name": "Gusto",
+      "batch": "Winter 2012",
+      "operational_status": "Active",
+      "website": "https://gusto.com",
+      "domain": "gusto.com",
+      "gt_identity_status": "unreachable",
+      "home_http_code": 403,
+      "home_final_url": "https://gusto.com",
+      "home_text_len": 0,
+      "gt_hiring": false,
+      "gt_hiring_status": "verified_no_public_board",
+      "gt_verified_ats": null,
+      "gt_waas_jobs_count": 0,
+      "gt_waas_sample_titles": [],
+      "gt_founders_waas": [
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        },
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        },
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        }
+      ],
+      "careers_probe": [],
+      "edge_case_tags": [
+        "rebranded",
+        "greenhouse_ats"
+      ],
+      "gt_native_jobs_count": 0,
+      "gt_expected_jobs_min": 0
+    },
+    {
+      "slug": "autumn",
+      "name": "Autumn",
+      "batch": "Summer 2025",
+      "operational_status": "Active",
+      "website": "https://useautumn.com",
+      "domain": "useautumn.com",
+      "gt_identity_status": "verified_live",
+      "home_http_code": 200,
+      "home_final_url": "https://useautumn.com",
+      "home_text_len": 400,
+      "gt_hiring": true,
+      "gt_hiring_status": "verified_waas_direct",
+      "gt_verified_ats": null,
+      "gt_waas_jobs_count": 1,
+      "gt_waas_sample_titles": [
+        "Founding Engineer"
+      ],
+      "gt_founders_waas": [
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        },
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        }
+      ],
+      "careers_probe": [
+        {
+          "url": "https://useautumn.com/careers",
+          "code": 404,
+          "final_url": "https://useautumn.com/careers",
+          "text_len": 0,
+          "snippet": ""
+        },
+        {
+          "url": "https://useautumn.com/jobs",
+          "code": 404,
+          "final_url": "https://useautumn.com/jobs",
+          "text_len": 0,
+          "snippet": ""
+        }
+      ],
+      "edge_case_tags": [
+        "similar_company_names",
+        "misleading_ats_collision"
+      ],
+      "gt_native_jobs_count": 0,
+      "gt_expected_jobs_min": 1
+    },
+    {
+      "slug": "autumn-ai",
+      "name": "Autumn",
+      "batch": "Winter 2026",
+      "operational_status": "Active",
+      "website": "https://autumn.ai",
+      "domain": "autumn.ai",
+      "gt_identity_status": "verified_live",
+      "home_http_code": 200,
+      "home_final_url": "https://www.autumn.ai/",
+      "home_text_len": 400,
+      "gt_hiring": true,
+      "gt_hiring_status": "verified_waas_direct",
+      "gt_verified_ats": null,
+      "gt_waas_jobs_count": 1,
+      "gt_waas_sample_titles": [
+        "Founding Growth"
+      ],
+      "gt_founders_waas": [
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        },
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        }
+      ],
+      "careers_probe": [
+        {
+          "url": "https://autumn.ai/careers",
+          "code": 404,
+          "final_url": "https://www.autumn.ai/careers",
+          "text_len": 0,
+          "snippet": ""
+        },
+        {
+          "url": "https://autumn.ai/jobs",
+          "code": 404,
+          "final_url": "https://www.autumn.ai/jobs",
+          "text_len": 0,
+          "snippet": ""
+        }
+      ],
+      "edge_case_tags": [
+        "similar_company_names",
+        "waas_only"
+      ],
+      "gt_native_jobs_count": 0,
+      "gt_expected_jobs_min": 1
+    },
+    {
+      "slug": "generalastro",
+      "name": "General Astronautics",
+      "batch": "Winter 2026",
+      "operational_status": "Active",
+      "website": "https://generalastro.com/",
+      "domain": "generalastro.com",
+      "gt_identity_status": "verified_live",
+      "home_http_code": 200,
+      "home_final_url": "https://generalastro.com/",
+      "home_text_len": 180,
+      "gt_hiring": true,
+      "gt_hiring_status": "verified_waas_direct",
+      "gt_verified_ats": null,
+      "gt_waas_jobs_count": 3,
+      "gt_waas_sample_titles": [
+        "Head of Government Business Development",
+        "Robotics Controls Engineer",
+        "Mechanical Engineer"
+      ],
+      "gt_founders_waas": [
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        }
+      ],
+      "careers_probe": [
+        {
+          "url": "https://generalastro.com/careers",
+          "code": 404,
+          "final_url": "https://generalastro.com/careers",
+          "text_len": 0,
+          "snippet": ""
+        },
+        {
+          "url": "https://generalastro.com/jobs",
+          "code": 404,
+          "final_url": "https://generalastro.com/jobs",
+          "text_len": 0,
+          "snippet": ""
+        }
+      ],
+      "edge_case_tags": [
+        "founder_departure",
+        "ambiguous_linkedin",
+        "ashby_ats"
+      ],
+      "gt_native_jobs_count": 0,
+      "gt_expected_jobs_min": 3
+    },
+    {
+      "slug": "miso-labs",
+      "name": "Miso Labs",
+      "batch": "Spring 2026",
+      "operational_status": "Active",
+      "website": "https://misolabs.ai",
+      "domain": "misolabs.ai",
+      "gt_identity_status": "verified_live",
+      "home_http_code": 200,
+      "home_final_url": "https://www.misolabs.ai/",
+      "home_text_len": 400,
+      "gt_hiring": true,
+      "gt_hiring_status": "verified_waas_direct",
+      "gt_verified_ats": null,
+      "gt_waas_jobs_count": 1,
+      "gt_waas_sample_titles": [
+        "Data Operations Lead (Voice Data)"
+      ],
+      "gt_founders_waas": [
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        }
+      ],
+      "careers_probe": [
+        {
+          "url": "https://misolabs.ai/careers",
+          "code": 200,
+          "final_url": "https://www.misolabs.ai/careers",
+          "text_len": 500,
+          "snippet": "Careers | Miso Labs Miso-TTS Research Careers Contact API Access careers Build the interface of the future. We're a small team of researchers in San Francisco building delightful voice interfaces. We come from a variety of academic backgrou"
+        },
+        {
+          "url": "https://misolabs.ai/jobs",
+          "code": 404,
+          "final_url": "https://www.misolabs.ai/jobs",
+          "text_len": 0,
+          "snippet": ""
+        }
+      ],
+      "edge_case_tags": [
+        "ambiguous_founder_titles",
+        "ashby_ats"
+      ],
+      "gt_native_jobs_count": 0,
+      "gt_expected_jobs_min": 1
+    },
+    {
+      "slug": "oxus",
+      "name": "Oxus",
+      "batch": "Winter 2026",
+      "operational_status": "Active",
+      "website": "https://oxus-ai.com/",
+      "domain": "oxus-ai.com",
+      "gt_identity_status": "verified_live",
+      "home_http_code": 200,
+      "home_final_url": "https://www.oxus-ai.com/",
+      "home_text_len": 400,
+      "gt_hiring": true,
+      "gt_hiring_status": "verified_waas_direct",
+      "gt_verified_ats": null,
+      "gt_waas_jobs_count": 1,
+      "gt_waas_sample_titles": [
+        "Founding Engineer"
+      ],
+      "gt_founders_waas": [
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        },
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        },
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        }
+      ],
+      "careers_probe": [
+        {
+          "url": "https://oxus-ai.com/careers",
+          "code": 200,
+          "final_url": "https://www.oxus-ai.com/careers",
+          "text_len": 500,
+          "snippet": "Oxus | Careers About Platform Security Case Studies Events Careers Book a demo Demo Careers Build the tools modern audit runs on. We\u2019re three MIT founders automating the manual work behind internal audit. We\u2019re hiring two exceptional people"
+        },
+        {
+          "url": "https://oxus-ai.com/jobs",
+          "code": 404,
+          "final_url": "https://www.oxus-ai.com/jobs",
+          "text_len": 0,
+          "snippet": ""
+        }
+      ],
+      "edge_case_tags": [
+        "ambiguous_founder_linkedin",
+        "misleading_funding_savings",
+        "waas_and_native"
+      ],
+      "gt_native_jobs_count": 0,
+      "gt_expected_jobs_min": 1
+    },
+    {
+      "slug": "preseen",
+      "name": "Preseen",
+      "batch": "Summer 2025",
+      "operational_status": "Active",
+      "website": "https://preseen.com",
+      "domain": "preseen.com",
+      "gt_identity_status": "verified_live",
+      "home_http_code": 200,
+      "home_final_url": "https://preseen.com",
+      "home_text_len": 400,
+      "gt_hiring": true,
+      "gt_hiring_status": "verified_waas_direct",
+      "gt_verified_ats": null,
+      "gt_waas_jobs_count": 1,
+      "gt_waas_sample_titles": [
+        "Founding engineer"
+      ],
+      "gt_founders_waas": [
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        },
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        }
+      ],
+      "careers_probe": [
+        {
+          "url": "https://preseen.com/careers",
+          "code": 404,
+          "final_url": "https://preseen.com/careers",
+          "text_len": 0,
+          "snippet": ""
+        },
+        {
+          "url": "https://preseen.com/jobs",
+          "code": 404,
+          "final_url": "https://preseen.com/jobs",
+          "text_len": 0,
+          "snippet": ""
+        }
+      ],
+      "edge_case_tags": [
+        "vc_blog_funding_tier_trap",
+        "waas_only"
+      ],
+      "gt_native_jobs_count": 0,
+      "gt_expected_jobs_min": 1
+    },
+    {
+      "slug": "halluminate",
+      "name": "Halluminate",
+      "batch": "Summer 2025",
+      "operational_status": "Active",
+      "website": "https://halluminate.ai/",
+      "domain": "halluminate.ai",
+      "gt_identity_status": "verified_live",
+      "home_http_code": 200,
+      "home_final_url": "https://www.halluminate.ai/",
+      "home_text_len": 400,
+      "gt_hiring": true,
+      "gt_hiring_status": "verified_ats_direct",
+      "gt_verified_ats": {
+        "provider": "ashby",
+        "slug": "halluminate",
+        "jobs_count": 4,
+        "sample_titles": [
+          "Chief of Staff",
+          "Member of Technical Staff - Domain Researcher",
+          "Member of Technical Staff - Environment Engineer",
+          "Senior Recruiter"
+        ]
+      },
+      "gt_waas_jobs_count": 4,
+      "gt_waas_sample_titles": [
+        "Member of Technical Staff - Domain Researcher",
+        "Member of Technical Staff - Environment Engineer",
+        "Senior Recruiter",
+        "Chief of Staff"
+      ],
+      "gt_founders_waas": [
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        },
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        }
+      ],
+      "careers_probe": [
+        {
+          "url": "https://halluminate.ai/careers",
+          "code": 200,
+          "final_url": "https://jobs.ashbyhq.com/halluminate",
+          "text_len": 63,
+          "snippet": "Halluminate Jobs You need to enable JavaScript to run this app."
+        },
+        {
+          "url": "https://halluminate.ai/jobs",
+          "code": 404,
+          "final_url": "https://www.halluminate.ai/jobs",
+          "text_len": 0,
+          "snippet": ""
+        }
+      ],
+      "edge_case_tags": [
+        "verified_primary_funding",
+        "ashby_ats",
+        "salary_published"
+      ],
+      "gt_native_jobs_count": 0,
+      "gt_expected_jobs_min": 4
+    },
+    {
+      "slug": "lucebox",
+      "name": "Lucebox",
+      "batch": "Winter 2027",
+      "operational_status": "Active",
+      "website": "https://www.lucebox.com/",
+      "domain": "lucebox.com",
+      "gt_identity_status": "verified_live",
+      "home_http_code": 200,
+      "home_final_url": "https://www.lucebox.com/",
+      "home_text_len": 400,
+      "gt_hiring": true,
+      "gt_hiring_status": "verified_waas_direct",
+      "gt_verified_ats": null,
+      "gt_waas_jobs_count": 1,
+      "gt_waas_sample_titles": [
+        "Founding AI Researcher"
+      ],
+      "gt_founders_waas": [
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        },
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        }
+      ],
+      "careers_probe": [
+        {
+          "url": "https://lucebox.com/careers",
+          "code": 200,
+          "final_url": "https://www.lucebox.com/careers",
+          "text_len": 500,
+          "snippet": "Careers at Lucebox: local AI hardware and software Product Hardware The machine, part by part Engine How it runs models fast System Drivers, firmware and updates Platform Apps, learning and self-repair Business Blog About \u2193 223K \u2605 3.1K Orde"
+        },
+        {
+          "url": "https://lucebox.com/jobs",
+          "code": 404,
+          "final_url": "https://www.lucebox.com/jobs",
+          "text_len": 0,
+          "snippet": ""
+        }
+      ],
+      "edge_case_tags": [
+        "undisclosed_funding",
+        "hardware_one_time_pricing",
+        "waas_only"
+      ],
+      "gt_native_jobs_count": 0,
+      "gt_expected_jobs_min": 1
+    },
+    {
+      "slug": "ploy",
+      "name": "Ploy",
+      "batch": "Spring 2026",
+      "operational_status": "Active",
+      "website": "https://ploy.ai",
+      "domain": "ploy.ai",
+      "gt_identity_status": "verified_live",
+      "home_http_code": 200,
+      "home_final_url": "https://ploy.ai",
+      "home_text_len": 400,
+      "gt_hiring": true,
+      "gt_hiring_status": "verified_ats_direct",
+      "gt_verified_ats": {
+        "provider": "ashby",
+        "slug": "ployai",
+        "jobs_count": 6,
+        "sample_titles": [
+          "Software Engineer",
+          "Founding Growth Manager",
+          "Founding Community Lead",
+          "Founding Growth Marketer",
+          "Account Executive",
+          "Brand Designer"
+        ]
+      },
+      "gt_waas_jobs_count": 1,
+      "gt_waas_sample_titles": [
+        "Founding Engineer"
+      ],
+      "gt_founders_waas": [
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        }
+      ],
+      "careers_probe": [
+        {
+          "url": "https://ploy.ai/careers",
+          "code": 200,
+          "final_url": "https://ploy.ai/careers",
+          "text_len": 500,
+          "snippet": "Careers | Ploy Product Solutions Resources Customers Pricing Get Demo Log in Start Free Product > Solutions > Resources > Customers > Website Builder Agentic CMS Hosting SEO/AEO ABM Visitor de-anonymization Product Solutions Resources Custo"
+        },
+        {
+          "url": "https://ploy.ai/jobs",
+          "code": 404,
+          "final_url": "https://ploy.ai/jobs",
+          "text_len": 0,
+          "snippet": ""
+        }
+      ],
+      "edge_case_tags": [
+        "missing_salary_mixed",
+        "ashby_ats",
+        "broken_pricing_js"
+      ],
+      "gt_native_jobs_count": 0,
+      "gt_expected_jobs_min": 6
+    },
+    {
+      "slug": "sunflower",
+      "name": "Sunflower",
+      "batch": "Summer 2026",
+      "operational_status": "Active",
+      "website": "https://sunflowerclinic.com/",
+      "domain": "sunflowerclinic.com",
+      "gt_identity_status": "verified_live",
+      "home_http_code": 200,
+      "home_final_url": "https://sunflowerclinic.com/",
+      "home_text_len": 400,
+      "gt_hiring": true,
+      "gt_hiring_status": "verified_waas_direct",
+      "gt_verified_ats": null,
+      "gt_waas_jobs_count": 1,
+      "gt_waas_sample_titles": [
+        "AI SEO Lead"
+      ],
+      "gt_founders_waas": [
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        }
+      ],
+      "careers_probe": [
+        {
+          "url": "https://sunflowerclinic.com/careers",
+          "code": 404,
+          "final_url": "https://sunflowerclinic.com/careers",
+          "text_len": 0,
+          "snippet": ""
+        },
+        {
+          "url": "https://sunflowerclinic.com/jobs",
+          "code": 404,
+          "final_url": "https://sunflowerclinic.com/jobs",
+          "text_len": 0,
+          "snippet": ""
+        }
+      ],
+      "edge_case_tags": [
+        "hourly_salary_trap",
+        "ashby_ats"
+      ],
+      "gt_native_jobs_count": 0,
+      "gt_expected_jobs_min": 1
+    },
+    {
+      "slug": "catchback-cards",
+      "name": "CatchBack Cards",
+      "batch": "Winter 2026",
+      "operational_status": "Active",
+      "website": "https://catchbackcards.com",
+      "domain": "catchbackcards.com",
+      "gt_identity_status": "verified_live",
+      "home_http_code": 200,
+      "home_final_url": "https://catchbackcards.com",
+      "home_text_len": 400,
+      "gt_hiring": true,
+      "gt_hiring_status": "verified_waas_direct",
+      "gt_verified_ats": null,
+      "gt_waas_jobs_count": 6,
+      "gt_waas_sample_titles": [
+        "Lead Creator & Social Media Manager",
+        "Growth Intern (Fall, Winter cycles)",
+        "3D Modeler",
+        "GTM",
+        "Software Engineer",
+        "Video Producer (TCG, Motion graphics, Clipping)"
+      ],
+      "gt_founders_waas": [
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        },
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        }
+      ],
+      "careers_probe": [
+        {
+          "url": "https://catchbackcards.com/careers",
+          "code": 200,
+          "final_url": "https://catchbackcards.com/careers",
+          "text_len": 500,
+          "snippet": "CatchBack Home CatchPacks Battle Events Marketplace Leaderboard 0 online $0.00 + 0 online $0.00 + $0.00 Join Our Team Help us revolutionize the trading card industry and build the future of collectible liquidity Why CatchBack? We're solving"
+        },
+        {
+          "url": "https://catchbackcards.com/jobs",
+          "code": 200,
+          "final_url": "https://catchbackcards.com/jobs",
+          "text_len": 144,
+          "snippet": "$ 0.00 Sign in Chat Giveaways Global Messages \u200b Sign in to see your messages Sign In CatchBack - Create your customized pack. Chase your grails."
+        }
+      ],
+      "edge_case_tags": [
+        "duplicate_jobs_waas_native",
+        "no_ats_native"
+      ],
+      "gt_native_jobs_count": 0,
+      "gt_expected_jobs_min": 6
+    },
+    {
+      "slug": "frontier-computing",
+      "name": "Frontier Computing",
+      "batch": "Summer 2026",
+      "operational_status": "Active",
+      "website": "https://frontier.site",
+      "domain": "frontier.site",
+      "gt_identity_status": "verified_live",
+      "home_http_code": 200,
+      "home_final_url": "https://frontier.site",
+      "home_text_len": 400,
+      "gt_hiring": true,
+      "gt_hiring_status": "verified_waas_direct",
+      "gt_verified_ats": null,
+      "gt_waas_jobs_count": 1,
+      "gt_waas_sample_titles": [
+        "member of technical staff (biological)"
+      ],
+      "gt_founders_waas": [
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        }
+      ],
+      "careers_probe": [
+        {
+          "url": "https://frontier.site/careers",
+          "code": 200,
+          "final_url": "https://frontier.site/careers",
+          "text_len": 500,
+          "snippet": "frontier computing \u2014 growing brain systems that learn careers about request access growing brain systems that learn we're a biocomputing company growing large-scale neuronal tissue, living hardware with memory baked in at the cellular level"
+        },
+        {
+          "url": "https://frontier.site/jobs",
+          "code": 200,
+          "final_url": "https://frontier.site/jobs",
+          "text_len": 500,
+          "snippet": "frontier computing \u2014 growing brain systems that learn careers about request access growing brain systems that learn we're a biocomputing company growing large-scale neuronal tissue, living hardware with memory baked in at the cellular level"
+        }
+      ],
+      "edge_case_tags": [
+        "duplicate_jobs_waas_native",
+        "salary_published"
+      ],
+      "gt_native_jobs_count": 0,
+      "gt_expected_jobs_min": 1
+    },
+    {
+      "slug": "tesora",
+      "name": "Tesora",
+      "batch": "Summer 2025",
+      "operational_status": "Active",
+      "website": "https://tesora.ai",
+      "domain": "tesora.ai",
+      "gt_identity_status": "verified_live",
+      "home_http_code": 200,
+      "home_final_url": "https://tesora.ai",
+      "home_text_len": 400,
+      "gt_hiring": true,
+      "gt_hiring_status": "verified_waas_direct",
+      "gt_verified_ats": null,
+      "gt_waas_jobs_count": 2,
+      "gt_waas_sample_titles": [
+        "GTM Insurance Executive",
+        "Forward Deployed 'Actuarial' Engineer"
+      ],
+      "gt_founders_waas": [
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        },
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        }
+      ],
+      "careers_probe": [
+        {
+          "url": "https://tesora.ai/careers",
+          "code": 200,
+          "final_url": "https://tesora.ai/careers",
+          "text_len": 500,
+          "snippet": "Careers: Engineering, actuarial, and GTM at Tesora Careers: Engineering, actuarial, and GTM at Tesora We are the frontier company focused on actuarial. We look for people with domain expertise, incredible engineering backgrounds, and the sa"
+        },
+        {
+          "url": "https://tesora.ai/jobs",
+          "code": 200,
+          "final_url": "https://tesora.ai/jobs",
+          "text_len": 33,
+          "snippet": "Tesora: Frontier AI for Actuaries"
+        }
+      ],
+      "edge_case_tags": [
+        "open_application_only",
+        "stale_careers"
+      ],
+      "gt_native_jobs_count": 0,
+      "gt_expected_jobs_min": 2
+    },
+    {
+      "slug": "tryprism",
+      "name": "Prism",
+      "batch": "Spring 2026",
+      "operational_status": "Active",
+      "website": "https://tryprism.com/",
+      "domain": "tryprism.com",
+      "gt_identity_status": "verified_live",
+      "home_http_code": 200,
+      "home_final_url": "https://tryprism.com/",
+      "home_text_len": 400,
+      "gt_hiring": true,
+      "gt_hiring_status": "verified_native_html_direct",
+      "gt_verified_ats": null,
+      "gt_waas_jobs_count": 0,
+      "gt_waas_sample_titles": [],
+      "gt_founders_waas": [
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        },
+        {
+          "full_name": "",
+          "title": "",
+          "has_s3_avatar": false
+        }
+      ],
+      "careers_probe": [
+        {
+          "url": "https://tryprism.com/careers",
+          "code": 200,
+          "final_url": "https://tryprism.com/candidate-login?redirectTo=%2Fcareers",
+          "text_len": 308,
+          "snippet": "Prism | Fill critical roles, a lot faster Skip to main content Back Prism Terms \u00b7 Privacy Log in or sign up Enter your email and we\u2019ll send you a code. New to Prism? This makes your account. Continue with Google or Email Continue By continu"
+        },
+        {
+          "url": "https://tryprism.com/jobs",
+          "code": 200,
+          "final_url": "https://tryprism.com/jobs",
+          "text_len": 261,
+          "snippet": "Open roles | Prism | Prism Skip to main content Prism Find your next role Open roles Explore opportunities at Prism and the companies we work with. Founding Product Engineer Prism \u00b7 London, United Kingdom \u00b7 Hybrid \u2192 Looking for more opportu"
+        }
+      ],
+      "edge_case_tags": [
+        "careers_login_redirect",
+        "no_longer_hiring"
+      ],
+      "gt_native_jobs_count": 1,
+      "gt_native_sample_titles": [
+        "Founding Product Engineer"
+      ],
+      "gt_expected_jobs_min": 1
+    }
+  ]
+}

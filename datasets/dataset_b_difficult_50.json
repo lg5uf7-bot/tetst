@@ -1,0 +1,2361 @@
+{
+  "dataset": "Dataset B \u2014 50 Difficult / Edge-Case YC Startups",
+  "methodology": "Purposive selection of 50 real YC startups spanning all 21 required stress categories (dead/missing sites, redirects, HTTP 200 homepage clones, JS SPAs, poor HTML, all 5 ATS providers + Dover + WaaS + no ATS, marquee/collision traps, rebrands, ambiguous founders/departures, misleading/missing funding, missing/hourly salary traps, duplicate jobs, stale/open-app pages).",
+  "count": 50,
+  "companies": [
+    {
+      "id": 17,
+      "name": "Couple",
+      "slug": "couple",
+      "former_names": [
+        "Pair"
+      ],
+      "small_logo_thumb_url": "/company/thumb/missing.png",
+      "website": null,
+      "all_locations": "San Francisco, CA, USA",
+      "long_description": "TenthBit Inc. was founded in 2012, in sunny California. The founders, having been disconnected from their significant others while being a part of the YC program, found that they were repurposing many other services to talk to their partners. After many frustrating skype calls, and international text messages, they decided to build Couple. The app now has over two million downloads on iOS and Android and has helped couples send over a billion messages to each other.",
+      "one_liner": "App that connects two phones and creates a private\r\ntimeline to share\u2026",
+      "team_size": 2,
+      "industry": "Consumer",
+      "subindustry": "Consumer -> Social",
+      "launched_at": 1322045650,
+      "tags": [
+        "Messaging",
+        "Dating",
+        "Social"
+      ],
+      "tags_highlighted": [],
+      "top_company": false,
+      "isHiring": false,
+      "nonprofit": false,
+      "batch": "Winter 2012",
+      "status": "Inactive",
+      "industries": [
+        "Consumer",
+        "Social"
+      ],
+      "regions": [
+        "United States of America",
+        "America / Canada"
+      ],
+      "stage": "Early",
+      "partners": "Unspecified",
+      "app_video_public": false,
+      "demo_day_video_public": false,
+      "app_answers": null,
+      "question_answers": false,
+      "url": "https://www.ycombinator.com/companies/couple",
+      "api": "https://yc-oss.github.io/api/batches/winter-2012/couple.json",
+      "edge_case_tags": [
+        "missing_website",
+        "inactive_status"
+      ],
+      "selection_rationale": "YC Winter 2012 Inactive company with blank website field"
+    },
+    {
+      "id": 41,
+      "name": "LendUp",
+      "slug": "lendup",
+      "former_names": [],
+      "small_logo_thumb_url": "https://bookface-images.s3.amazonaws.com/small_logos/e02a3171584165fc0741c7df4d77c95318d565fd.png",
+      "website": null,
+      "all_locations": "San Francisco, CA, USA",
+      "long_description": "Could a fintech company be built that helps people today, and prepares them for tomorrow? One that offers consumers high quality, mobile-first credit and savings products and protects them from tricks and traps? That\u2019s LendUp. LendUp's mission is to provide anyone with a better path to financial health. \r\n\r\nWe believe there are two types of financial products: chutes and ladders. Ladders help people up, chutes push people down. One of our core values is that every product we offer at LendUp is a ladder, measured by the long-term financial well-being of our customers. LendUp credit cards, loans, and savings resources reflect our commitment to getting our customers to a better financial state.\r\n\r\nWe are a data-driven company and build all of our technology in-house. With a firm belief that you're more than your credit score, we're extending credit as aggressively as possible and helping solve for the income volatility and financial instability that affects more than 140 million Americans. \r\n\r\nWe are backed by more than $325 million in debt and equity financing from investors such as GV, PayPal, Y Combinator, QED Investors, Susa Ventures, Data Collective, Thomvest Ventures, Kleiner Perkins, Kapor Capital, Bronze Investments, radicle impact, Victory Park Capital, Reddit co-founder Alexis Ohanian, Gmail founder Paul Buchheit, Troy Carter, and many others.\r\n\r\nOne of our values is \"different backgrounds, same mission.\"\u200b We come from venerable Silicon Valley technology companies, major banks, nonprofits and law firms. We're former consumer advocates, regulators and academics. Together, we're bringing our mission to life. Join us!",
+      "one_liner": "LendUp is a socially responsible company on a mission to redefine\u2026",
+      "team_size": 201,
+      "industry": "Fintech",
+      "subindustry": "Fintech -> Credit and Lending",
+      "launched_at": 1322045860,
+      "tags": [
+        "Fintech",
+        "Lending"
+      ],
+      "tags_highlighted": [],
+      "top_company": false,
+      "isHiring": false,
+      "nonprofit": false,
+      "batch": "Winter 2012",
+      "status": "Inactive",
+      "industries": [
+        "Fintech",
+        "Credit and Lending"
+      ],
+      "regions": [
+        "United States of America",
+        "America / Canada"
+      ],
+      "stage": "Growth",
+      "partners": "Unspecified",
+      "app_video_public": false,
+      "demo_day_video_public": false,
+      "app_answers": null,
+      "question_answers": false,
+      "url": "https://www.ycombinator.com/companies/lendup",
+      "api": "https://yc-oss.github.io/api/batches/winter-2012/lendup.json",
+      "edge_case_tags": [
+        "missing_website",
+        "inactive_status"
+      ],
+      "selection_rationale": "YC Winter 2012 Inactive company with empty website URL"
+    },
+    {
+      "id": 9,
+      "name": "WireOver",
+      "slug": "wireover",
+      "former_names": [],
+      "small_logo_thumb_url": "/company/thumb/missing.png",
+      "website": "http://wireover.com",
+      "all_locations": "Boston, MA, USA; Cambridge, MA, USA",
+      "long_description": "WireOver is a desktop application that leverages peer-to-peer technology for sending files privately. It's free and unlimited, solving an unmet need for sending large files easily. Pro accounts get incredibly strong security, with end-to-end encryption.",
+      "one_liner": "Really secure file sending for big files.",
+      "team_size": 2,
+      "industry": "B2B",
+      "subindustry": "B2B -> Productivity",
+      "launched_at": 1322045564,
+      "tags": [
+        "Security",
+        "Enterprise"
+      ],
+      "tags_highlighted": [],
+      "top_company": false,
+      "isHiring": false,
+      "nonprofit": false,
+      "batch": "Winter 2012",
+      "status": "Inactive",
+      "industries": [
+        "B2B",
+        "Productivity"
+      ],
+      "regions": [
+        "United States of America",
+        "America / Canada"
+      ],
+      "stage": "Early",
+      "partners": "Unspecified",
+      "app_video_public": false,
+      "demo_day_video_public": false,
+      "app_answers": null,
+      "question_answers": false,
+      "url": "https://www.ycombinator.com/companies/wireover",
+      "api": "https://yc-oss.github.io/api/batches/winter-2012/wireover.json",
+      "edge_case_tags": [
+        "dead_domain",
+        "inactive_status"
+      ],
+      "selection_rationale": "Inactive startup with legacy http://wireover.com dead domain"
+    },
+    {
+      "id": 30659,
+      "name": "Proliferate",
+      "slug": "proliferate",
+      "former_names": [
+        "Keystone"
+      ],
+      "small_logo_thumb_url": "https://bookface-images.s3.amazonaws.com/small_logos/e9eb3892f113b924e1c5b9bdf6d120ba559a45ff.png",
+      "website": "https://proliferate.com?utm_source=yc&utm_medium=referral&utm_campaign=profile",
+      "all_locations": "San Francisco, CA, USA",
+      "long_description": "We're a dense, small team in SF building the open source platform for working with agents.",
+      "one_liner": "Do your life's work with agents",
+      "team_size": null,
+      "industry": "B2B",
+      "subindustry": "B2B -> Engineering, Product and Design",
+      "launched_at": 1749673205,
+      "tags": [
+        "Developer Tools",
+        "SaaS",
+        "B2B",
+        "AI"
+      ],
+      "tags_highlighted": [],
+      "top_company": false,
+      "isHiring": true,
+      "nonprofit": false,
+      "batch": "Summer 2025",
+      "status": "Active",
+      "industries": [
+        "B2B",
+        "Engineering, Product and Design"
+      ],
+      "regions": [
+        "United States of America",
+        "America / Canada"
+      ],
+      "stage": "Early",
+      "partners": "Diana",
+      "app_video_public": false,
+      "demo_day_video_public": false,
+      "app_answers": null,
+      "question_answers": false,
+      "url": "https://www.ycombinator.com/companies/proliferate",
+      "api": "https://yc-oss.github.io/api/batches/summer-2025/proliferate.json",
+      "edge_case_tags": [
+        "inaccessible_website",
+        "utm_url_noise"
+      ],
+      "selection_rationale": "Website URL has UTM query params and fails plain static scrape"
+    },
+    {
+      "id": 30648,
+      "name": "Janet AI",
+      "slug": "tryjanet",
+      "former_names": [
+        "MeetingToCode"
+      ],
+      "small_logo_thumb_url": "https://bookface-images.s3.amazonaws.com/small_logos/00eb0a0f3a1d2e114523331a618501c6336a1b3f.png",
+      "website": "https://janet.ai",
+      "all_locations": "San Francisco, CA, USA",
+      "long_description": "Janet AI is backed by Y Combinator, Paul Graham, Formosa Capital, Charles Ferguson, and others.\r\n\r\nCheck out our product suite at janet.ai!",
+      "one_liner": "Your highest-intent leads every week and why",
+      "team_size": 5,
+      "industry": "B2B",
+      "subindustry": "B2B",
+      "launched_at": 1752861520,
+      "tags": [],
+      "tags_highlighted": [],
+      "top_company": false,
+      "isHiring": false,
+      "nonprofit": false,
+      "batch": "Summer 2025",
+      "status": "Active",
+      "industries": [
+        "B2B"
+      ],
+      "regions": [
+        "United States of America",
+        "America / Canada"
+      ],
+      "stage": "Early",
+      "partners": "Tyler",
+      "app_video_public": false,
+      "demo_day_video_public": false,
+      "app_answers": null,
+      "question_answers": false,
+      "url": "https://www.ycombinator.com/companies/tryjanet",
+      "api": "https://yc-oss.github.io/api/batches/summer-2025/tryjanet.json",
+      "edge_case_tags": [
+        "inaccessible_website",
+        "http_403_bot_block"
+      ],
+      "selection_rationale": "Wait \u2014 check exact slug tryjanet below"
+    },
+    {
+      "id": 6,
+      "name": "iCracked",
+      "slug": "icracked",
+      "former_names": [],
+      "small_logo_thumb_url": "/company/thumb/missing.png",
+      "website": "http://icracked.com",
+      "all_locations": "San Francisco, CA, USA; Redwood City, CA, USA",
+      "long_description": "Founded in 2010 and located in the heart of Silicon Valley, iCracked is the most uncommonly awesome way to repair your iPhone, iPad or Samsung Galaxy at the time and location of your choosing. Powered by a nationwide network of thousands of certified, background-checked technicians, iCracked provides customers unparalleled convenience and peace of mind knowing that trustworthy experts are always there to get you back up and running with your most crucial devices. Home, office or coffee shop, you name it, and we\u2019ll be there with smiles on our faces to repair your device in 30 minutes or less. Yes, seriously. \r\n\r\nWe exist to bridge the ever-widening gap between people and that moment of magic they experience when their technology simply works the way it should - wherever and whenever they need it most. \r\n\r\nWant to find out more about how you can be a part of our vibrant, inclusive, and innovative team? Check out our open positions and apply today so you can join us in our quest to change the way consumers care for their devices.",
+      "one_liner": "On-demand smartphone repair in 3 countries and launching smart home\u2026",
+      "team_size": 51,
+      "industry": "Consumer",
+      "subindustry": "Consumer -> Home and Personal",
+      "launched_at": 1322045532,
+      "tags": [],
+      "tags_highlighted": [],
+      "top_company": false,
+      "isHiring": false,
+      "nonprofit": false,
+      "batch": "Winter 2012",
+      "status": "Acquired",
+      "industries": [
+        "Consumer",
+        "Home and Personal"
+      ],
+      "regions": [
+        "United States of America",
+        "America / Canada"
+      ],
+      "stage": "Growth",
+      "partners": "Unspecified",
+      "app_video_public": false,
+      "demo_day_video_public": false,
+      "app_answers": null,
+      "question_answers": false,
+      "url": "https://www.ycombinator.com/companies/icracked",
+      "api": "https://yc-oss.github.io/api/batches/winter-2012/icracked.json",
+      "edge_case_tags": [
+        "acquired_redirect",
+        "no_longer_hiring"
+      ],
+      "selection_rationale": "Acquired W12 startup redirecting or stale"
+    },
+    {
+      "id": 30638,
+      "name": "Lotas",
+      "slug": "lotas",
+      "former_names": [],
+      "small_logo_thumb_url": "https://bookface-images.s3.amazonaws.com/small_logos/b64e79cf442071bbe251c8f19acacccc3dbf1fea.png",
+      "website": "https://www.lotas.ai",
+      "all_locations": "San Francisco, CA, USA",
+      "long_description": "Quantitative trading",
+      "one_liner": "AI for quantitative trading",
+      "team_size": 2,
+      "industry": "B2B",
+      "subindustry": "B2B -> Analytics",
+      "launched_at": 1754374450,
+      "tags": [
+        "Developer Tools",
+        "Data Science",
+        "Data Visualization",
+        "AI"
+      ],
+      "tags_highlighted": [],
+      "top_company": false,
+      "isHiring": false,
+      "nonprofit": false,
+      "batch": "Summer 2025",
+      "status": "Active",
+      "industries": [
+        "B2B",
+        "Analytics"
+      ],
+      "regions": [
+        "United States of America",
+        "America / Canada"
+      ],
+      "stage": "Early",
+      "partners": "Ankit",
+      "app_video_public": false,
+      "demo_day_video_public": false,
+      "app_answers": null,
+      "question_answers": false,
+      "url": "https://www.ycombinator.com/companies/lotas",
+      "api": "https://yc-oss.github.io/api/batches/summer-2025/lotas.json",
+      "edge_case_tags": [
+        "careers_redirect_to_homepage",
+        "no_ats"
+      ],
+      "selection_rationale": "lotas.ai/careers silently returns HTTP 200 redirecting to homepage"
+    },
+    {
+      "id": 31094,
+      "name": "Lexius",
+      "slug": "lexius",
+      "former_names": [],
+      "small_logo_thumb_url": "https://bookface-images.s3.amazonaws.com/small_logos/3f713f0f123c886d7ce59127e88d9c062f767183.png",
+      "website": "https://www.lexius.ai",
+      "all_locations": "San Francisco, CA, USA",
+      "long_description": "Lexius turns existing security cameras into an AI security guard that detects, documents, and alerts incidents like shoplifting and slip-and-falls.\r\n\r\nMillions of locations already have cameras but no intelligence. Replacing them costs $50K to $100K per site. Lexius upgrades every camera instantly, no rip and replace, no new hardware.\r\n\r\nReal-world camera systems are messy, fragmented, and decades old, and AI breaks on low-quality CCTV. The hard part isn\u2019t the model, it\u2019s making unreliable systems work at scale with accuracy high enough for real decisions.\r\n\r\nLexius starts with security and liability, and becomes the operating system for physical spaces.",
+      "one_liner": "AI for Corporate Security Cameras",
+      "team_size": 3,
+      "industry": "B2B",
+      "subindustry": "B2B -> Security",
+      "launched_at": 1766833804,
+      "tags": [],
+      "tags_highlighted": [],
+      "top_company": false,
+      "isHiring": false,
+      "nonprofit": false,
+      "batch": "Winter 2026",
+      "status": "Active",
+      "industries": [
+        "B2B",
+        "Security"
+      ],
+      "regions": [
+        "United States of America",
+        "America / Canada"
+      ],
+      "stage": "Early",
+      "partners": "Brad",
+      "app_video_public": false,
+      "demo_day_video_public": false,
+      "app_answers": null,
+      "question_answers": false,
+      "url": "https://www.ycombinator.com/companies/lexius",
+      "api": "https://yc-oss.github.io/api/batches/winter-2026/lexius.json",
+      "edge_case_tags": [
+        "careers_redirect_to_homepage",
+        "no_ats"
+      ],
+      "selection_rationale": "lexius.ai/careers redirects to homepage marketing copy"
+    },
+    {
+      "id": 30720,
+      "name": "Autosana",
+      "slug": "autosana",
+      "former_names": [],
+      "small_logo_thumb_url": "https://bookface-images.s3.amazonaws.com/small_logos/5c7dda83aa113d5017c2cb187435ccccb356bd6a.png",
+      "website": "https://autosana.ai",
+      "all_locations": "San Francisco, CA, USA",
+      "long_description": "The AI infrastructure for teams to build & validate mobile apps at scale.\r\n\r\nMobile sandboxes give agents cloud iOS/Android devices to build, test, and iterate at scale. Agentic tests are written in natural language, fully vision-based, and test your app like a human would.\r\n\r\nSupports physical and virtual devices, any device model, OS, language, region \u2014 all in the cloud. A few use cases are cloud software factories, bug fixing loops, regression testing, etc",
+      "one_liner": "AI infra to ship mobile apps at scale",
+      "team_size": 6,
+      "industry": "B2B",
+      "subindustry": "B2B -> Engineering, Product and Design",
+      "launched_at": 1751416575,
+      "tags": [
+        "Developer Tools",
+        "B2B",
+        "Enterprise Software",
+        "AI"
+      ],
+      "tags_highlighted": [],
+      "top_company": false,
+      "isHiring": true,
+      "nonprofit": false,
+      "batch": "Summer 2025",
+      "status": "Active",
+      "industries": [
+        "B2B",
+        "Engineering, Product and Design"
+      ],
+      "regions": [
+        "United States of America",
+        "America / Canada"
+      ],
+      "stage": "Early",
+      "partners": "Tyler",
+      "app_video_public": false,
+      "demo_day_video_public": false,
+      "app_answers": null,
+      "question_answers": false,
+      "url": "https://www.ycombinator.com/companies/autosana",
+      "api": "https://yc-oss.github.io/api/batches/summer-2025/autosana.json",
+      "edge_case_tags": [
+        "careers_login_redirect",
+        "js_heavy"
+      ],
+      "selection_rationale": "autosana.ai/careers redirects to /login?next=%2Fcareers"
+    },
+    {
+      "id": 30737,
+      "name": "Foresight",
+      "slug": "foresight",
+      "former_names": [
+        "Fluentive AI",
+        "Fluentive"
+      ],
+      "small_logo_thumb_url": "https://bookface-images.s3.amazonaws.com/small_logos/e73e06f06f9c82efc635b55f38984d2cb9645b67.png",
+      "website": "https://foresight.tt/",
+      "all_locations": "New York City, NY, USA",
+      "long_description": "Foresight builds AI-powered simulations of human behavior to help companies predict how people will think, react, and choose before making real-world decisions. It lets organizations test countless possible moves in advance, see how each one is likely to play out, and choose the strongest path forward.",
+      "one_liner": "Consumer simulations for CPG market research",
+      "team_size": 2,
+      "industry": "B2B",
+      "subindustry": "B2B -> Analytics",
+      "launched_at": 1778160677,
+      "tags": [],
+      "tags_highlighted": [],
+      "top_company": false,
+      "isHiring": false,
+      "nonprofit": false,
+      "batch": "Spring 2026",
+      "status": "Active",
+      "industries": [
+        "B2B",
+        "Analytics"
+      ],
+      "regions": [
+        "United States of America",
+        "America / Canada"
+      ],
+      "stage": "Early",
+      "partners": "Diana",
+      "app_video_public": false,
+      "demo_day_video_public": false,
+      "app_answers": null,
+      "question_answers": false,
+      "url": "https://www.ycombinator.com/companies/foresight",
+      "api": "https://yc-oss.github.io/api/batches/spring-2026/foresight.json",
+      "edge_case_tags": [
+        "http_200_homepage_on_careers",
+        "misleading_ats_collision"
+      ],
+      "selection_rationale": "foresight.tt/careers renders homepage Solutions copy at HTTP 200 + ashby:foresight collision"
+    },
+    {
+      "id": 28879,
+      "name": "Menza",
+      "slug": "menza",
+      "former_names": [
+        "Latentspace"
+      ],
+      "small_logo_thumb_url": "https://bookface-images.s3.amazonaws.com/small_logos/0f36c0f6ef0c008a938907cd0f96219f189f90d4.png",
+      "website": "https://menza.ai/",
+      "all_locations": "London, England, United Kingdom",
+      "long_description": "Menza is the AI data analyst for consumer brands. A brand like Hershey\u2019s would connect all of their data sources and then we give them an AI analyst that works 24/7 looking for revenue opportunities, cost leaks, trends and anomalies.",
+      "one_liner": "The AI data analyst for consumer brands",
+      "team_size": 3,
+      "industry": "B2B",
+      "subindustry": "B2B -> Analytics",
+      "launched_at": 1691019522,
+      "tags": [],
+      "tags_highlighted": [],
+      "top_company": false,
+      "isHiring": false,
+      "nonprofit": false,
+      "batch": "Winter 2026",
+      "status": "Active",
+      "industries": [
+        "B2B",
+        "Analytics"
+      ],
+      "regions": [
+        "United Kingdom",
+        "Europe",
+        "Remote",
+        "Partly Remote"
+      ],
+      "stage": "Early",
+      "partners": "Tyler",
+      "app_video_public": false,
+      "demo_day_video_public": false,
+      "app_answers": null,
+      "question_answers": false,
+      "url": "https://www.ycombinator.com/companies/menza",
+      "api": "https://yc-oss.github.io/api/batches/winter-2026/menza.json",
+      "edge_case_tags": [
+        "http_200_homepage_on_careers",
+        "js_heavy"
+      ],
+      "selection_rationale": "menza.ai/careers renders non-careers shell/copy at HTTP 200"
+    },
+    {
+      "id": 30733,
+      "name": "Nautilus",
+      "slug": "nautilus",
+      "former_names": [],
+      "small_logo_thumb_url": "https://bookface-images.s3.amazonaws.com/small_logos/4b6ad11628869059a0e0126b6b03d41bab676578.png",
+      "website": "https://nautilus.co",
+      "all_locations": "San Francisco, CA, USA",
+      "long_description": "Nautilus is the first modern platform built for car washes, replacing expensive legacy systems that cost operators thousands monthly. Nautilus delivers mobile-first e-commerce, membership management, and automated marketing. Learn more at nautilus.co.",
+      "one_liner": "AI platform to grow and to optimize car washes",
+      "team_size": 7,
+      "industry": "B2B",
+      "subindustry": "B2B -> Sales",
+      "launched_at": 1755658554,
+      "tags": [],
+      "tags_highlighted": [],
+      "top_company": false,
+      "isHiring": true,
+      "nonprofit": false,
+      "batch": "Summer 2025",
+      "status": "Active",
+      "industries": [
+        "B2B",
+        "Sales"
+      ],
+      "regions": [
+        "United States of America",
+        "America / Canada"
+      ],
+      "stage": "Early",
+      "partners": "Harj",
+      "app_video_public": false,
+      "demo_day_video_public": false,
+      "app_answers": null,
+      "question_answers": false,
+      "url": "https://www.ycombinator.com/companies/nautilus",
+      "api": "https://yc-oss.github.io/api/batches/summer-2025/nautilus.json",
+      "edge_case_tags": [
+        "http_200_homepage_on_careers"
+      ],
+      "selection_rationale": "Verify slug stellonlabs / nautilus"
+    },
+    {
+      "id": 30622,
+      "name": "Liva AI",
+      "slug": "liva-ai",
+      "former_names": [
+        "Symbia",
+        "Liva"
+      ],
+      "small_logo_thumb_url": "https://bookface-images.s3.amazonaws.com/small_logos/6d577992606b8392c9619b8dffacec074b48668d.png",
+      "website": "https://www.theliva.ai",
+      "all_locations": "San Francisco, CA, USA",
+      "long_description": "Helping to build more socially intelligent AI, starting with voice.",
+      "one_liner": "Building socially intelligent AI",
+      "team_size": 6,
+      "industry": "B2B",
+      "subindustry": "B2B",
+      "launched_at": 1753401226,
+      "tags": [
+        "Marketplace",
+        "B2B",
+        "Data Labeling",
+        "Big Data",
+        "AI"
+      ],
+      "tags_highlighted": [],
+      "top_company": false,
+      "isHiring": false,
+      "nonprofit": false,
+      "batch": "Summer 2025",
+      "status": "Active",
+      "industries": [
+        "B2B"
+      ],
+      "regions": [
+        "United States of America",
+        "America / Canada",
+        "Remote",
+        "Partly Remote"
+      ],
+      "stage": "Early",
+      "partners": "Jon",
+      "app_video_public": false,
+      "demo_day_video_public": false,
+      "app_answers": null,
+      "question_answers": false,
+      "url": "https://www.ycombinator.com/companies/liva-ai",
+      "api": "https://yc-oss.github.io/api/batches/summer-2025/liva-ai.json",
+      "edge_case_tags": [
+        "js_heavy_spa",
+        "rebranded"
+      ],
+      "selection_rationale": "theliva.ai is JS-rendered SPA (static HTML = 7 chars); rebranded from Symbia"
+    },
+    {
+      "id": 30669,
+      "name": "Slashy",
+      "slug": "slashy",
+      "former_names": [
+        "Dash"
+      ],
+      "small_logo_thumb_url": "https://bookface-images.s3.amazonaws.com/small_logos/e6667cfdd83f59c43fda8940767ec6748fe44b96.png",
+      "website": "https://www.slashy.com/",
+      "all_locations": "San Francisco, CA, USA",
+      "long_description": "Slashy is an AI-native email client for founders and operators. It drafts replies in your voice from your sent mail, triages your inbox, tracks follow-ups, keeps your calendar in the inbox, and can be run from iMessage, Slack, or an AI agent through its MCP server. Slashy works with Gmail, Google Workspace, Outlook.com, and Microsoft 365, on web, Mac, and iOS.",
+      "one_liner": "Cursor for Email",
+      "team_size": 3,
+      "industry": "B2B",
+      "subindustry": "B2B -> Productivity",
+      "launched_at": 1750786342,
+      "tags": [
+        "Productivity",
+        "Enterprise Software",
+        "Automation",
+        "Email",
+        "AI Assistant"
+      ],
+      "tags_highlighted": [],
+      "top_company": false,
+      "isHiring": false,
+      "nonprofit": false,
+      "batch": "Summer 2025",
+      "status": "Active",
+      "industries": [
+        "B2B",
+        "Productivity"
+      ],
+      "regions": [
+        "United States of America",
+        "America / Canada"
+      ],
+      "stage": "Early",
+      "partners": "Jared",
+      "app_video_public": false,
+      "demo_day_video_public": false,
+      "app_answers": null,
+      "question_answers": false,
+      "url": "https://www.ycombinator.com/companies/slashy",
+      "api": "https://yc-oss.github.io/api/batches/summer-2025/slashy.json",
+      "edge_case_tags": [
+        "js_heavy_spa",
+        "no_ats_native"
+      ],
+      "selection_rationale": "slashy.com homepage is 6-char JS shell while /careers lists 4 native roles"
+    },
+    {
+      "id": 30605,
+      "name": "Dedalus Labs",
+      "slug": "dedalus-labs",
+      "former_names": [],
+      "small_logo_thumb_url": "https://bookface-images.s3.amazonaws.com/small_logos/7090c5a2d73a4c3057030995d02dc87abae964a5.png",
+      "website": "https://www.dedaluslabs.ai/",
+      "all_locations": "San Francisco, CA, USA",
+      "long_description": "Dedalus Labs builds persistent compute for AI agents. Our flagship product, Dedalus Machines, gives agents isolated computers where they can run software, keep files and state, and do useful work over time.\r\n\r\nWe build across virtualization, distributed storage, networking, scheduling, and orchestration. Our goal is to make persistent compute dependable and straightforward to use through APIs and developer tools, so developers can build agents that work with real software and maintain a working environment across sessions.",
+      "one_liner": "Persistent computers for AI agents",
+      "team_size": 6,
+      "industry": "B2B",
+      "subindustry": "B2B -> Infrastructure",
+      "launched_at": 1756399069,
+      "tags": [
+        "Developer Tools",
+        "DevOps",
+        "Cloud Computing",
+        "Infrastructure",
+        "AI"
+      ],
+      "tags_highlighted": [],
+      "top_company": false,
+      "isHiring": true,
+      "nonprofit": false,
+      "batch": "Summer 2025",
+      "status": "Active",
+      "industries": [
+        "B2B",
+        "Infrastructure"
+      ],
+      "regions": [
+        "United States of America",
+        "America / Canada"
+      ],
+      "stage": "Early",
+      "partners": "Jared",
+      "app_video_public": false,
+      "demo_day_video_public": false,
+      "app_answers": null,
+      "question_answers": false,
+      "url": "https://www.ycombinator.com/companies/dedalus-labs",
+      "api": "https://yc-oss.github.io/api/batches/summer-2025/dedalus-labs.json",
+      "edge_case_tags": [
+        "js_heavy_spa",
+        "ashby_ats"
+      ],
+      "selection_rationale": "dedaluslabs.ai requires JS rendering; Ashby board dedalus-labs"
+    },
+    {
+      "id": 30934,
+      "name": "Tornyol",
+      "slug": "tornyol",
+      "former_names": [],
+      "small_logo_thumb_url": "https://bookface-images.s3.amazonaws.com/small_logos/32e3f0b4a6932eaa071b0b63031b269de4048c47.png",
+      "website": "https://tornyol.com/",
+      "all_locations": "Paris, \u00cele-de-France, France",
+      "long_description": "Tornyol builds micro-drones that kill mosquitoes. We use smartphone microphones, car park assist sensors and some clever DSP and control to transform 40-gram toy drones into mosquito killers. Because these drones are so cheap and fast, we will lower the cost of mosquito control by 100x which will enable the eradication of mosquitoes from cities, saving more than a million people each year from Malaria, West Nile, Dengue, etc. ",
+      "one_liner": "We build micro-drones that kill mosquitoes. ",
+      "team_size": 7,
+      "industry": "Consumer",
+      "subindustry": "Consumer -> Consumer Electronics",
+      "launched_at": 1761986194,
+      "tags": [
+        "Hardware",
+        "Robotics",
+        "Drones"
+      ],
+      "tags_highlighted": [],
+      "top_company": false,
+      "isHiring": false,
+      "nonprofit": false,
+      "batch": "Fall 2025",
+      "status": "Active",
+      "industries": [
+        "Consumer",
+        "Consumer Electronics"
+      ],
+      "regions": [
+        "France",
+        "Europe"
+      ],
+      "stage": "Early",
+      "partners": "Nicolas",
+      "app_video_public": false,
+      "demo_day_video_public": false,
+      "app_answers": null,
+      "question_answers": false,
+      "url": "https://www.ycombinator.com/companies/tornyol",
+      "api": "https://yc-oss.github.io/api/batches/fall-2025/tornyol.json",
+      "edge_case_tags": [
+        "js_heavy_spa",
+        "poorly_structured_html",
+        "no_ats_native"
+      ],
+      "selection_rationale": "tornyol.com/careers is JS-heavy custom site with unstructured prose roles"
+    },
+    {
+      "id": 31083,
+      "name": "Kita",
+      "slug": "kita",
+      "former_names": [],
+      "small_logo_thumb_url": "https://bookface-images.s3.amazonaws.com/small_logos/0e2c404c5bbc49c9c8e25d9c60779b50f507ba65.png",
+      "website": "https://www.kita.ai/",
+      "all_locations": "San Francisco, CA, USA",
+      "long_description": "In emerging markets, open finance is still nascent. Most of the population is traditionally unbanked, banking APIs don\u2019t exist, and a borrower\u2019s financial history lives in documents: e-wallet records, bank statements, utility bills, and more. Because this data is unstructured, credit and risk teams are forced into manual review. This slows decisioning, increases costs, and caps lending volume. \r\n\r\nKita is the AI platform for global lending operations. We help lenders in emerging markets automate application completion, document verification, and underwriting from messy financial documents \u2014 using AI to extract fraud-checked data and localized risk signals that power faster, better credit decisions.\r\n\r\nUnder the hood, Kita is a learning engine. We link document-level signals to repayment outcomes, allowing our models to continuously improve fraud detection and risk assessment over time. This creates a compounding advantage for lenders as their distinct underwriting decisions feed back into the system.\r\n\r\nWe\u2019re Carmel and Rhea. We met before Stanford and have been building together ever since. Carmel is from Manila, is a repeat founder, and spent three years in product at Apple. Rhea has a research background in computer vision and received the highest honor in Stanford Computer Science. Together, we combine deep local context with strong technical execution to build the infrastructure that expands access to credit in emerging markets.",
+      "one_liner": "Underwrite borrowers around the world in minutes",
+      "team_size": 3,
+      "industry": "Fintech",
+      "subindustry": "Fintech",
+      "launched_at": 1767738733,
+      "tags": [
+        "Fintech",
+        "Computer Vision",
+        "Lending",
+        "Emerging Markets"
+      ],
+      "tags_highlighted": [],
+      "top_company": false,
+      "isHiring": false,
+      "nonprofit": false,
+      "batch": "Winter 2026",
+      "status": "Active",
+      "industries": [
+        "Fintech"
+      ],
+      "regions": [
+        "United States of America",
+        "America / Canada"
+      ],
+      "stage": "Early",
+      "partners": "Ankit",
+      "app_video_public": false,
+      "demo_day_video_public": true,
+      "app_answers": null,
+      "question_answers": false,
+      "url": "https://www.ycombinator.com/companies/kita",
+      "api": "https://yc-oss.github.io/api/batches/winter-2026/kita.json",
+      "edge_case_tags": [
+        "product_vs_job_confusion",
+        "cta_link_noise",
+        "no_ats_native"
+      ],
+      "selection_rationale": "kita.ai has product features (Intelligent LOS, Kita Capture) & Apply/YC CTA noise near real roles"
+    },
+    {
+      "id": 33013,
+      "name": "Operon",
+      "slug": "operon",
+      "former_names": [],
+      "small_logo_thumb_url": "https://bookface-images.s3.amazonaws.com/small_logos/aaeb7f2ff7aa5b0b7e64888230be2a7e46342f66.png",
+      "website": "https://operonsolutions.com/en",
+      "all_locations": "San Francisco, CA, USA",
+      "long_description": "Operon is the data intelligence layer for heavy industry. We ingest the messy documents a plant runs on (P&IDs, schematics, datasheets, scans) and turn them into one structured, queryable model of the facility.\r\n\r\nOn top of it, engineers query their plant in natural language and build agentic workflows for safety, compliance, and design. \r\n\r\n",
+      "one_liner": "Agentic data layer for manufacturing & process industries. ",
+      "team_size": 0,
+      "industry": "Industrials",
+      "subindustry": "Industrials",
+      "launched_at": 1782593141,
+      "tags": [
+        "Computer Vision",
+        "Manufacturing",
+        "Infrastructure"
+      ],
+      "tags_highlighted": [],
+      "top_company": false,
+      "isHiring": true,
+      "nonprofit": false,
+      "batch": "Winter 2027",
+      "status": "Active",
+      "industries": [
+        "Industrials"
+      ],
+      "regions": [
+        "United States of America",
+        "America / Canada"
+      ],
+      "stage": "Early",
+      "partners": "Jon",
+      "app_video_public": false,
+      "demo_day_video_public": false,
+      "app_answers": null,
+      "question_answers": false,
+      "url": "https://www.ycombinator.com/companies/operon",
+      "api": "https://yc-oss.github.io/api/batches/winter-2027/operon.json",
+      "edge_case_tags": [
+        "poorly_structured_html",
+        "pipe_separated_cards",
+        "waas_and_native"
+      ],
+      "selection_rationale": "operonsolutions.com/en/careers uses concatenated link cards + WaaS"
+    },
+    {
+      "id": 41229,
+      "name": "Colony",
+      "slug": "colony",
+      "former_names": [],
+      "small_logo_thumb_url": "https://bookface-images.s3.amazonaws.com/small_logos/ded786fce75de846319a49e7392267fcd494b3e0.png",
+      "website": "https://colony.tech",
+      "all_locations": "Waterloo, ON, Canada",
+      "long_description": "",
+      "one_liner": "Long-range drone network for world data collection ",
+      "team_size": 3,
+      "industry": "Industrials",
+      "subindustry": "Industrials -> Drones",
+      "launched_at": 1793406922,
+      "tags": [
+        "Drones",
+        "Aerospace"
+      ],
+      "tags_highlighted": [],
+      "top_company": false,
+      "isHiring": true,
+      "nonprofit": false,
+      "batch": "Winter 2027",
+      "status": "Active",
+      "industries": [
+        "Industrials",
+        "Drones"
+      ],
+      "regions": [
+        "Canada",
+        "America / Canada"
+      ],
+      "stage": "Early",
+      "partners": "Harshita",
+      "app_video_public": false,
+      "demo_day_video_public": false,
+      "app_answers": null,
+      "question_answers": false,
+      "url": "https://www.ycombinator.com/companies/colony",
+      "api": "https://yc-oss.github.io/api/batches/winter-2027/colony.json",
+      "edge_case_tags": [
+        "poorly_structured_html",
+        "undisclosed_funding",
+        "waas_and_native"
+      ],
+      "selection_rationale": "colony.tech/recruitment uses div cards + undisclosed funding"
+    },
+    {
+      "id": 30821,
+      "name": "Efference",
+      "slug": "efference",
+      "former_names": [
+        "Remnant Robotics"
+      ],
+      "small_logo_thumb_url": "https://bookface-images.s3.amazonaws.com/small_logos/54d1482241918ee48c1c994945fd8c443280d29b.png",
+      "website": "https://efference.ai",
+      "all_locations": "San Francisco, CA, USA",
+      "long_description": "",
+      "one_liner": "",
+      "team_size": 12,
+      "industry": "Industrials",
+      "subindustry": "Industrials -> Manufacturing and Robotics",
+      "launched_at": 1762259214,
+      "tags": [
+        "Robotics",
+        "Computer Vision"
+      ],
+      "tags_highlighted": [],
+      "top_company": false,
+      "isHiring": false,
+      "nonprofit": false,
+      "batch": "Fall 2025",
+      "status": "Active",
+      "industries": [
+        "Industrials",
+        "Manufacturing and Robotics"
+      ],
+      "regions": [
+        "United States of America",
+        "America / Canada"
+      ],
+      "stage": "Early",
+      "partners": "Pete",
+      "app_video_public": false,
+      "demo_day_video_public": false,
+      "app_answers": null,
+      "question_answers": false,
+      "url": "https://www.ycombinator.com/companies/efference",
+      "api": "https://yc-oss.github.io/api/batches/fall-2025/efference.json",
+      "edge_case_tags": [
+        "no_ats_native",
+        "high_volume_native_cards"
+      ],
+      "selection_rationale": "efference.ai/careers hosts 34 native roles without external ATS"
+    },
+    {
+      "id": 29161,
+      "name": "Goldbridge",
+      "slug": "goldbridge",
+      "former_names": [
+        "Player One",
+        "Story Quest",
+        "StoryQuest",
+        "Goldbridge",
+        "StoryQuest"
+      ],
+      "small_logo_thumb_url": "https://bookface-images.s3.amazonaws.com/small_logos/4d6bc2a399aaabb43bac34995b9a37125e0e1426.png",
+      "website": "https://www.goldbridgebanking.com/",
+      "all_locations": "",
+      "long_description": "Goldbridge is building the financial operating system for the largest asset class in the world \u2013 real estate. More than $1T in rent flows through landlord bank accounts annually, with roughly a quarter locked in idle reserves and security deposits \u2013 and billions more leaking from unnecessary property expenses. And with $2.5T in real estate loans about to mature in 2027/28, property owners are desperate to boost their income ASAP. \r\n\r\nGoldbridge solves this problem by creating the first AI-powered banking platform for real estate owners. We are backed by Y Combinator and other world-class investors, and our founding team includes a 2x YC founder, former White House advisor, and 100-unit real estate owner/operator with deep industry expertise. Come help us redefine the future of real estate.",
+      "one_liner": "Ramp for Real Estate",
+      "team_size": 3,
+      "industry": "Real Estate and Construction",
+      "subindustry": "Real Estate and Construction -> Housing and Real Estate",
+      "launched_at": 1763193418,
+      "tags": [
+        "Real Estate",
+        "Finance",
+        "Proptech",
+        "Neobank",
+        "AI"
+      ],
+      "tags_highlighted": [],
+      "top_company": false,
+      "isHiring": false,
+      "nonprofit": false,
+      "batch": "Fall 2025",
+      "status": "Active",
+      "industries": [
+        "Real Estate and Construction",
+        "Housing and Real Estate"
+      ],
+      "regions": [
+        "Unspecified"
+      ],
+      "stage": "Early",
+      "partners": "David",
+      "app_video_public": false,
+      "demo_day_video_public": false,
+      "app_answers": null,
+      "question_answers": false,
+      "url": "https://www.ycombinator.com/companies/goldbridge",
+      "api": "https://yc-oss.github.io/api/batches/fall-2025/goldbridge.json",
+      "edge_case_tags": [
+        "no_ats_native",
+        "rebranded"
+      ],
+      "selection_rationale": "goldbridgebanking.com hosts 3 native roles without ATS; multiple former names"
+    },
+    {
+      "id": 30408,
+      "name": "Autostep",
+      "slug": "autostep",
+      "former_names": [
+        "Accrued"
+      ],
+      "small_logo_thumb_url": "https://bookface-images.s3.amazonaws.com/small_logos/a64ea75986bdbe206a8fe20ee9fdaaa44ad95e9e.png",
+      "website": "https://autostep.ai/",
+      "all_locations": "San Francisco, CA, USA",
+      "long_description": "Autostep maps how work happens across a company for humans and agents, finds repetitive tasks and bottlenecks, and ranks them by cost and impact. Then it fixes them by building agents inside existing tools, changing the process, or finding the right software.\r\n",
+      "one_liner": "The P&L for knowledge work",
+      "team_size": 1,
+      "industry": "B2B",
+      "subindustry": "B2B -> Operations",
+      "launched_at": 1772173697,
+      "tags": [],
+      "tags_highlighted": [],
+      "top_company": false,
+      "isHiring": true,
+      "nonprofit": false,
+      "batch": "Spring 2026",
+      "status": "Active",
+      "industries": [
+        "B2B",
+        "Operations"
+      ],
+      "regions": [
+        "United States of America",
+        "America / Canada"
+      ],
+      "stage": "Early",
+      "partners": "David",
+      "app_video_public": false,
+      "demo_day_video_public": false,
+      "app_answers": null,
+      "question_answers": false,
+      "url": "https://www.ycombinator.com/companies/autostep",
+      "api": "https://yc-oss.github.io/api/batches/spring-2026/autostep.json",
+      "edge_case_tags": [
+        "dover_ats",
+        "no_primary_funding"
+      ],
+      "selection_rationale": "autostep.ai uses Dover 3-step API (invisible to standard ATS scrapers)"
+    },
+    {
+      "id": 662,
+      "name": "Checkr",
+      "slug": "checkr",
+      "former_names": [],
+      "small_logo_thumb_url": "https://bookface-images.s3.amazonaws.com/small_logos/211825b572def7bbe7c182d84f166129bc978b6b.png",
+      "website": "http://www.checkr.com",
+      "all_locations": "San Francisco, CA, USA",
+      "long_description": "Checkr builds people infrastructure for the future of work. And we believe everyone should have a fair chance to work. That's why we've designed a faster\u2014and fairer\u2014way to screen job seekers. For more information on our mission and products, visit https://checkr.com.",
+      "one_liner": "The data platform to verify identity and credentials",
+      "team_size": 800,
+      "industry": "B2B",
+      "subindustry": "B2B -> Human Resources",
+      "launched_at": 1398907661,
+      "tags": [
+        "Compliance",
+        "HR Tech",
+        "API",
+        "Enterprise Software",
+        "AI"
+      ],
+      "tags_highlighted": [],
+      "top_company": true,
+      "isHiring": true,
+      "nonprofit": false,
+      "batch": "Summer 2014",
+      "status": "Active",
+      "industries": [
+        "B2B",
+        "Human Resources"
+      ],
+      "regions": [
+        "United States of America",
+        "America / Canada",
+        "Remote",
+        "Partly Remote"
+      ],
+      "stage": "Growth",
+      "partners": "Unspecified",
+      "app_video_public": false,
+      "demo_day_video_public": false,
+      "app_answers": null,
+      "question_answers": true,
+      "url": "https://www.ycombinator.com/companies/checkr",
+      "api": "https://yc-oss.github.io/api/batches/summer-2014/checkr.json",
+      "edge_case_tags": [
+        "greenhouse_ats",
+        "large_board"
+      ],
+      "selection_rationale": "Checkr uses Greenhouse job-boards API"
+    },
+    {
+      "id": 11969,
+      "name": "Postscript",
+      "slug": "postscript",
+      "former_names": [],
+      "small_logo_thumb_url": "https://bookface-images.s3.amazonaws.com/small_logos/feb213c736f108f91e8194abd3b972fee0e217c3.png",
+      "website": "https://postscript.io",
+      "all_locations": "Remote",
+      "long_description": "Agentic retention marketing across SMS, RCS, Email, and more. We maximize the LTV of every shopper.\r\n\r\nTop customers include Ruggable, Dr. Squatch, Thrive Cosmetics, and 20,000 more.\r\n\r\n\r\nPostscript generates more than $2B/yr in e-commerce revenue for our merchants, growing ~2x per year. Our goal is to generate $1T+ per year in e-commerce revenue.\r\n\r\nInteresting challenges:\r\n- Massive Scale\r\n- Real-time conversations across 200M phones\r\n",
+      "one_liner": "The AI Retention Platform for Brands & Retailers",
+      "team_size": 180,
+      "industry": "B2B",
+      "subindustry": "B2B -> Marketing",
+      "launched_at": 1541124206,
+      "tags": [
+        "SaaS",
+        "E-commerce"
+      ],
+      "tags_highlighted": [],
+      "top_company": false,
+      "isHiring": true,
+      "nonprofit": false,
+      "batch": "Winter 2019",
+      "status": "Active",
+      "industries": [
+        "B2B",
+        "Marketing"
+      ],
+      "regions": [
+        "Remote",
+        "Fully Remote"
+      ],
+      "stage": "Growth",
+      "partners": "Unspecified",
+      "app_video_public": false,
+      "demo_day_video_public": false,
+      "app_answers": null,
+      "question_answers": false,
+      "url": "https://www.ycombinator.com/companies/postscript",
+      "api": "https://yc-oss.github.io/api/batches/winter-2019/postscript.json",
+      "edge_case_tags": [
+        "greenhouse_ats"
+      ],
+      "selection_rationale": "Postscript uses Greenhouse ATS"
+    },
+    {
+      "id": 1233,
+      "name": "Multiply Labs",
+      "slug": "multiply-labs",
+      "former_names": [],
+      "small_logo_thumb_url": "https://bookface-images.s3.amazonaws.com/small_logos/6b55625c6f45ffbd1bb268bd18f29651617e7ea1.png",
+      "website": "http://multiplylabs.com/",
+      "all_locations": "San Francisco, CA, USA",
+      "long_description": "The traditional manufacturing process for individualized drugs is extremely slow and expensive, because it is based on manual labor. At Multiply Labs, we believe that robotics is the only way to truly scale the production of individualized drugs - finally providing these life-saving therapies to the millions of patients who need them. We develop cloud-controlled modular robotic systems that manufacture individualized drugs, and we deploy these systems in the facilities of our pharma customers. This is pharma robotics as a service: we sell the robotic production capacity that our customers need to scale their next-gen individualized drugs.",
+      "one_liner": "Robotic production capacity for the pharma manufacturing industry",
+      "team_size": 36,
+      "industry": "Industrials",
+      "subindustry": "Industrials -> Manufacturing and Robotics",
+      "launched_at": 1461210620,
+      "tags": [
+        "Robotics"
+      ],
+      "tags_highlighted": [],
+      "top_company": false,
+      "isHiring": true,
+      "nonprofit": false,
+      "batch": "Summer 2016",
+      "status": "Active",
+      "industries": [
+        "Industrials",
+        "Manufacturing and Robotics"
+      ],
+      "regions": [
+        "United States of America",
+        "America / Canada"
+      ],
+      "stage": "Growth",
+      "partners": "Unspecified",
+      "app_video_public": false,
+      "demo_day_video_public": false,
+      "app_answers": null,
+      "question_answers": false,
+      "url": "https://www.ycombinator.com/companies/multiply-labs",
+      "api": "https://yc-oss.github.io/api/batches/summer-2016/multiply-labs.json",
+      "edge_case_tags": [
+        "lever_ats",
+        "open_application_noise"
+      ],
+      "selection_rationale": "Multiply Labs uses Lever ATS with Open Applications posting"
+    },
+    {
+      "id": 1583,
+      "name": "Skyways",
+      "slug": "skyways",
+      "former_names": [],
+      "small_logo_thumb_url": "https://bookface-images.s3.amazonaws.com/small_logos/6732fcb5c7c414475034015c2f1a9fa75a9f12a7.png",
+      "website": "http://skyways.com",
+      "all_locations": "Austin, TX, USA",
+      "long_description": "",
+      "one_liner": "Creating a new form of air transportation to advance our civilization",
+      "team_size": 33,
+      "industry": "Industrials",
+      "subindustry": "Industrials -> Drones",
+      "launched_at": 1493063490,
+      "tags": [
+        "Air Taxis",
+        "Robotics",
+        "Computer Vision",
+        "AI",
+        "ML"
+      ],
+      "tags_highlighted": [],
+      "top_company": false,
+      "isHiring": true,
+      "nonprofit": false,
+      "batch": "Summer 2017",
+      "status": "Active",
+      "industries": [
+        "Industrials",
+        "Drones"
+      ],
+      "regions": [
+        "United States of America",
+        "America / Canada"
+      ],
+      "stage": "Growth",
+      "partners": "Brad",
+      "app_video_public": false,
+      "demo_day_video_public": false,
+      "app_answers": null,
+      "question_answers": false,
+      "url": "https://www.ycombinator.com/companies/skyways",
+      "api": "https://yc-oss.github.io/api/batches/summer-2017/skyways.json",
+      "edge_case_tags": [
+        "lever_ats"
+      ],
+      "selection_rationale": "Skyways uses Lever ATS"
+    },
+    {
+      "id": 23958,
+      "name": "Abstra",
+      "slug": "abstra",
+      "former_names": [],
+      "small_logo_thumb_url": "https://bookface-images.s3.amazonaws.com/small_logos/7fbfc5106c32c35b1a0242652667b0ea1ceb47b8.png",
+      "website": "https://abstra.io",
+      "all_locations": "S\u00e3o Paulo, SP, Brazil; Remote",
+      "long_description": "Abstra is a platform that allows finance teams to build, run, and automate their workflows using AI.\r\n\r\nInstead of relying on spreadsheets, ERPs, and manual processes, teams can create programmable workflows for tasks like reporting, reconciliations, approvals, and integrations with systems like SAP.\r\n\r\nWe provide a developer-friendly environment where finance and technical teams can turn business processes into code, connect to their existing tools, and run everything in a controlled, auditable way.\r\n\r\nOur goal is to become the operating system for finance operations, where workflows are not static or manual, but versioned, automated, and continuously improved.",
+      "one_liner": "Automate finance operations with AI",
+      "team_size": 18,
+      "industry": "B2B",
+      "subindustry": "B2B -> Engineering, Product and Design",
+      "launched_at": 1625673912,
+      "tags": [
+        "SaaS",
+        "Finance",
+        "B2B",
+        "Automation",
+        "AI"
+      ],
+      "tags_highlighted": [],
+      "top_company": false,
+      "isHiring": false,
+      "nonprofit": false,
+      "batch": "Summer 2021",
+      "status": "Active",
+      "industries": [
+        "B2B",
+        "Engineering, Product and Design"
+      ],
+      "regions": [
+        "Brazil",
+        "Latin America",
+        "Remote",
+        "Fully Remote"
+      ],
+      "stage": "Early",
+      "partners": "Unspecified",
+      "app_video_public": false,
+      "demo_day_video_public": false,
+      "app_answers": null,
+      "question_answers": false,
+      "url": "https://www.ycombinator.com/companies/abstra",
+      "api": "https://yc-oss.github.io/api/batches/summer-2021/abstra.json",
+      "edge_case_tags": [
+        "bamboohr_ats",
+        "no_longer_hiring_flag_mismatch"
+      ],
+      "selection_rationale": "Abstra uses BambooHR careers API while YC isHiring=False"
+    },
+    {
+      "id": 31000,
+      "name": "Vector Legal",
+      "slug": "vector-legal",
+      "former_names": [
+        "Cadence",
+        "Raise"
+      ],
+      "small_logo_thumb_url": "https://bookface-images.s3.amazonaws.com/small_logos/24fe2cfdacb0c9b085052b0bee9ce77035a7373e.png",
+      "website": "https://vectorlegal.com",
+      "all_locations": "San Francisco, CA, USA",
+      "long_description": "A modern solution for Startup legal.\r\n\r\nVector combines premier lawyers/paralegals (averaging 13+ years of experience) + custom-built AI, so our clients get world class startup legal service at a fraction of Big Law rates. See our client testimonials - https://www.vectorlegal.com/testimonials.\r\n\r\nServices: fundraise & priced rounds | customer contracts and commercial contracts | international flips | complex formations | grow your team | agentic data rooms | e-signatures | cap table management | legal health checks | mergers & acquisitions | co-founder separations | dissolutions.",
+      "one_liner": "A premier AI-native law firm & legal operating system for Startups.",
+      "team_size": 9,
+      "industry": "B2B",
+      "subindustry": "B2B -> Legal",
+      "launched_at": 1771526564,
+      "tags": [],
+      "tags_highlighted": [],
+      "top_company": false,
+      "isHiring": true,
+      "nonprofit": false,
+      "batch": "Winter 2026",
+      "status": "Active",
+      "industries": [
+        "B2B",
+        "Legal"
+      ],
+      "regions": [
+        "United States of America",
+        "America / Canada"
+      ],
+      "stage": "Early",
+      "partners": "Jared",
+      "app_video_public": false,
+      "demo_day_video_public": true,
+      "app_answers": null,
+      "question_answers": false,
+      "url": "https://www.ycombinator.com/companies/vector-legal",
+      "api": "https://yc-oss.github.io/api/batches/winter-2026/vector-legal.json",
+      "edge_case_tags": [
+        "rippling_ats",
+        "missing_salary"
+      ],
+      "selection_rationale": "Vector Legal uses Rippling ATS with jobs missing salary"
+    },
+    {
+      "id": 30861,
+      "name": "Caddy",
+      "slug": "caddy",
+      "former_names": [],
+      "small_logo_thumb_url": "https://bookface-images.s3.amazonaws.com/small_logos/4a18ef62feeed4267cb16429f2de1d3e6abbb159.png",
+      "website": "https://caddy.app/",
+      "all_locations": "New York City, NY, USA",
+      "long_description": "If you\u2019ve got a lot to do, we believe AI can make things feel doable. Caddy is our core product: a Personal AI that helps you stay on top of everything going on. All you have to do is text. \r\n\r\nOn overwhelming days, it\u2019s super simple to just drop any task in a text thread, and Caddy will help you handle it. Caddy also keeps an eye on your calendars, chats and tasks to make sure you stay focused on what matters. If something needs you, Caddy will nudge you, or can just do it if you don\u2019t have time. \r\n\r\nThe best part is, no two Caddys are alike. The more you use Caddy, the more it learns your vibe, how you work, and what you care about.\u00a0",
+      "one_liner": "Your Personal AI for everyday work. Lives in your texts.",
+      "team_size": 5,
+      "industry": "B2B",
+      "subindustry": "B2B -> Engineering, Product and Design",
+      "launched_at": 1761153567,
+      "tags": [
+        "Automation",
+        "AI",
+        "AI Assistant"
+      ],
+      "tags_highlighted": [],
+      "top_company": false,
+      "isHiring": false,
+      "nonprofit": false,
+      "batch": "Fall 2025",
+      "status": "Active",
+      "industries": [
+        "B2B",
+        "Engineering, Product and Design"
+      ],
+      "regions": [
+        "United States of America",
+        "America / Canada"
+      ],
+      "stage": "Early",
+      "partners": "Aaron",
+      "app_video_public": false,
+      "demo_day_video_public": false,
+      "app_answers": null,
+      "question_answers": false,
+      "url": "https://www.ycombinator.com/companies/caddy",
+      "api": "https://yc-oss.github.io/api/batches/fall-2025/caddy.json",
+      "edge_case_tags": [
+        "rippling_ats"
+      ],
+      "selection_rationale": "Caddy uses Rippling ATS"
+    },
+    {
+      "id": 31063,
+      "name": "Clara",
+      "slug": "clara-2",
+      "former_names": [
+        "Clara Health"
+      ],
+      "small_logo_thumb_url": "https://bookface-images.s3.amazonaws.com/small_logos/9ab52625ae85ffe0da16a13dee9f82eaa1e7c33f.png",
+      "website": "http://askclara.com",
+      "all_locations": "San Francisco, CA, USA",
+      "long_description": "Clara is an AI primary care and longevity practice from the team that founded and grew Circle Medical to $100M in revenue.\r\n\r\nOur mission at Clara is to add one billion years of healthspan to humanity. We do this with an AI with deep clinical knowledge, coupled with the ability to sift through medical data to detect trends and patterns that could be missed.\r\n\r\nUnlike Claude or ChatGPT, Clara can see your medical data and then act. Chat with Clara as you would a doctor and Clara can help with you make sense of symptoms, get medication refills, order and understand labs, and achieve health goals. Medical recommendations are preliminary until one of our human medical providers in the loop reviews and approves them.",
+      "one_liner": "AI primary care doctor",
+      "team_size": 9,
+      "industry": "Healthcare",
+      "subindustry": "Healthcare -> Consumer Health and Wellness",
+      "launched_at": 1774031425,
+      "tags": [],
+      "tags_highlighted": [],
+      "top_company": false,
+      "isHiring": true,
+      "nonprofit": false,
+      "batch": "Spring 2026",
+      "status": "Active",
+      "industries": [
+        "Healthcare",
+        "Consumer Health and Wellness"
+      ],
+      "regions": [
+        "United States of America",
+        "America / Canada"
+      ],
+      "stage": "Early",
+      "partners": "Garry",
+      "app_video_public": false,
+      "demo_day_video_public": false,
+      "app_answers": null,
+      "question_answers": false,
+      "url": "https://www.ycombinator.com/companies/clara-2",
+      "api": "https://yc-oss.github.io/api/batches/spring-2026/clara-2.json",
+      "edge_case_tags": [
+        "waas_only",
+        "misleading_ats_collision",
+        "rebranded"
+      ],
+      "selection_rationale": "askclara.com uses WaaS only + ashby:clara false collision + former Clara Health"
+    },
+    {
+      "id": 30702,
+      "name": "TwentyTwo",
+      "slug": "twentytwo",
+      "former_names": [
+        "Muon",
+        "Mohi"
+      ],
+      "small_logo_thumb_url": "https://bookface-images.s3.amazonaws.com/small_logos/5be6b2304553a4bca9bfa1f2953ae02638a8d430.png",
+      "website": "https://twentytwo.bio/",
+      "all_locations": "New York City, NY, USA",
+      "long_description": "AI is making biology easy to engineer. Life-saving drugs and therapies are accelerating, but so is the ability for bad actors to create a pandemic. TwentyTwo is working on the defensive stack to prevent the next pandemic.",
+      "one_liner": "AI infrastructure for biosecurity",
+      "team_size": 3,
+      "industry": "Healthcare",
+      "subindustry": "Healthcare -> Industrial Bio",
+      "launched_at": 1753262535,
+      "tags": [
+        "Synthetic Biology",
+        "Biotech",
+        "Compliance",
+        "Security",
+        "AI"
+      ],
+      "tags_highlighted": [],
+      "top_company": false,
+      "isHiring": false,
+      "nonprofit": false,
+      "batch": "Summer 2025",
+      "status": "Active",
+      "industries": [
+        "Healthcare",
+        "Industrial Bio"
+      ],
+      "regions": [
+        "United States of America",
+        "America / Canada"
+      ],
+      "stage": "Early",
+      "partners": "Tyler",
+      "app_video_public": false,
+      "demo_day_video_public": false,
+      "app_answers": null,
+      "question_answers": false,
+      "url": "https://www.ycombinator.com/companies/twentytwo",
+      "api": "https://yc-oss.github.io/api/batches/summer-2025/twentytwo.json",
+      "edge_case_tags": [
+        "misleading_partner_ats_marquee",
+        "undisclosed_funding"
+      ],
+      "selection_rationale": "twentytwo.bio homepage marquee links jobs.ashbyhq.com/LatchBio (53 FP jobs trap)"
+    },
+    {
+      "id": 30832,
+      "name": "F2",
+      "slug": "f2",
+      "former_names": [],
+      "small_logo_thumb_url": "https://bookface-images.s3.amazonaws.com/small_logos/976c3cad3814111f1af6d087f0a0fe249be74b42.png",
+      "website": "http://f2.ai",
+      "all_locations": "New York City, NY, USA",
+      "long_description": "F2 is the AI platform for private markets investors. Purpose-built for private credit, private equity, and commercial banking, F2 accelerates diligence, underwriting, and portfolio monitoring, helping teams evaluate deals over 60% faster. \r\n\r\nF2 turns unstructured deal data into investment-grade analysis and polished memos in minutes. Unlike general-purpose AI, F2 is built with the domain expertise and depth to handle the most complex financial analysis. Already trusted across thousands of deals, F2 makes collaboration easy and retains historical context, so past work compounds into future wins. \r\n\r\nHeadquartered in New York City, F2 is backed by leading investors including NFX, Left Lane Capital, and Y Combinator. ",
+      "one_liner": "The AI platform for private markets investors",
+      "team_size": 15,
+      "industry": "B2B",
+      "subindustry": "B2B -> Engineering, Product and Design",
+      "launched_at": 1762789781,
+      "tags": [
+        "AI"
+      ],
+      "tags_highlighted": [],
+      "top_company": false,
+      "isHiring": true,
+      "nonprofit": false,
+      "batch": "Summer 2025",
+      "status": "Active",
+      "industries": [
+        "B2B",
+        "Engineering, Product and Design"
+      ],
+      "regions": [
+        "United States of America",
+        "America / Canada",
+        "Remote",
+        "Partly Remote"
+      ],
+      "stage": "Early",
+      "partners": "Jared",
+      "app_video_public": false,
+      "demo_day_video_public": false,
+      "app_answers": null,
+      "question_answers": false,
+      "url": "https://www.ycombinator.com/companies/f2",
+      "api": "https://yc-oss.github.io/api/batches/summer-2025/f2.json",
+      "edge_case_tags": [
+        "misleading_partner_ats_marquee"
+      ],
+      "selection_rationale": "f2.ai triggers marquee/partner ATS guard"
+    },
+    {
+      "id": 30813,
+      "name": "Blue",
+      "slug": "blue",
+      "former_names": [
+        "L5 Assistant"
+      ],
+      "small_logo_thumb_url": "https://bookface-images.s3.amazonaws.com/small_logos/90acd1189896151e269eca2dc0a6b15c7042d091.png",
+      "website": "https://heyblue.com/",
+      "all_locations": "San Francisco, CA, USA",
+      "long_description": "AI changed coding when it got its own environment instead of a chat window. Developers stopped typing every line and started handing off whole tasks. The phone is next, and it needs the same rebuild.\r\n\r\nBlue is that rebuild: a phone that\u2019s also your chief of staff. It reads every notification, text, and email for you. Then it either handles each one and leaves you an FYI, or drafts a reply and waits for your OK. Anything else is one button away: say what needs doing, and Blue gets it done in the background, using the right apps.\r\n\r\nIt knows you from day one. Switch from your iPhone and Blue brings over your apps, messages, photos, and passwords, so it already knows who matters to you, how you write, and which card to use. No logins to hand over, no context to explain.\r\n\r\nAn app can\u2019t do this; it takes owning the phone. Blue runs our own OS on Google Pixel today, with our own hardware in development. We sold out our first batch at YC\u2019s Alumni Demo Day in September.\r\n\r\nThe team brings complementary experience at scale: Omar Abdelaziz led Google Assistant\u2019s transition to LLMs and holds one of the earliest patents in LLM-based computer control; Peter Krogh spent decades designing voice-first dialog systems and before Blue was a design lead at Google DeepMind building actions for Gemini Live; Muhammad Farhan Hossain helped ship Apple Vision Pro, is named on dozens of hardware and systems patents, and has led products from prototype to mass production.\r\n\r\nWe\u2019ve built systems used by billions. Now we\u2019re building the phone that comes next.",
+      "one_liner": "AI rebuilt coding. We\u2019re rebuilding the phone",
+      "team_size": 7,
+      "industry": "Consumer",
+      "subindustry": "Consumer",
+      "launched_at": 1753836546,
+      "tags": [
+        "Hardware",
+        "Productivity",
+        "AI"
+      ],
+      "tags_highlighted": [],
+      "top_company": false,
+      "isHiring": true,
+      "nonprofit": false,
+      "batch": "Summer 2025",
+      "status": "Active",
+      "industries": [
+        "Consumer"
+      ],
+      "regions": [
+        "United States of America",
+        "America / Canada",
+        "Remote",
+        "Partly Remote"
+      ],
+      "stage": "Early",
+      "partners": "Tyler",
+      "app_video_public": false,
+      "demo_day_video_public": false,
+      "app_answers": null,
+      "question_answers": false,
+      "url": "https://www.ycombinator.com/companies/blue",
+      "api": "https://yc-oss.github.io/api/batches/summer-2025/blue.json",
+      "edge_case_tags": [
+        "misleading_ats_collision",
+        "rebranded"
+      ],
+      "selection_rationale": "heyblue.com triggers lever:blue false collision; former L5 Assistant"
+    },
+    {
+      "id": 30965,
+      "name": "Icarus",
+      "slug": "icarus",
+      "former_names": [],
+      "small_logo_thumb_url": "https://bookface-images.s3.amazonaws.com/small_logos/641db1cdc907f274cb944fd6796edc486aa6d653.png",
+      "website": "https://www.icarus.one/",
+      "all_locations": "Los Angeles, CA, USA",
+      "long_description": "Icarus is building the modern-day U2 spy plane: autonomous, solar-powered, low-cost. Flying at 60,000 ft, our birds deliver persistent intelligence and communications for the military at a fraction of the cost of existing systems. The stratosphere is the forgotten frontier.",
+      "one_liner": "Stratospheric birds for defense",
+      "team_size": 50,
+      "industry": "Industrials",
+      "subindustry": "Industrials -> Defense",
+      "launched_at": 1759599519,
+      "tags": [
+        "Hardware",
+        "Aerospace",
+        "Defense"
+      ],
+      "tags_highlighted": [],
+      "top_company": false,
+      "isHiring": true,
+      "nonprofit": false,
+      "batch": "Fall 2025",
+      "status": "Active",
+      "industries": [
+        "Industrials",
+        "Defense"
+      ],
+      "regions": [
+        "United States of America",
+        "America / Canada"
+      ],
+      "stage": "Early",
+      "partners": "Garry",
+      "app_video_public": false,
+      "demo_day_video_public": false,
+      "app_answers": null,
+      "question_answers": false,
+      "url": "https://www.ycombinator.com/companies/icarus",
+      "api": "https://yc-oss.github.io/api/batches/fall-2025/icarus.json",
+      "edge_case_tags": [
+        "misleading_ats_collision",
+        "js_heavy_spa"
+      ],
+      "selection_rationale": "icarus.one triggers greenhouse:icarus collision + JS shell"
+    },
+    {
+      "id": 30644,
+      "name": "Wafer",
+      "slug": "wafer",
+      "former_names": [
+        "Herdora",
+        "wafer"
+      ],
+      "small_logo_thumb_url": "https://bookface-images.s3.amazonaws.com/small_logos/d73d3d68555ca97a0b7fa88945cb6c577d872c4c.png",
+      "website": "https://www.wafer.ai",
+      "all_locations": "San Francisco, CA, USA",
+      "long_description": "Wafer builds AI agents that work as autonomous performance engineers, optimizing GPU kernels for AI inference. \r\n\r\nOur product is serverless and dedicated inference for the world\u2019s fastest open source LLMs, achieved by Wafer's autonomous performance engineers. ",
+      "one_liner": "AI that makes AI fast",
+      "team_size": 21,
+      "industry": "B2B",
+      "subindustry": "B2B -> Engineering, Product and Design",
+      "launched_at": 1751530242,
+      "tags": [
+        "AI"
+      ],
+      "tags_highlighted": [],
+      "top_company": false,
+      "isHiring": false,
+      "nonprofit": false,
+      "batch": "Summer 2025",
+      "status": "Active",
+      "industries": [
+        "B2B",
+        "Engineering, Product and Design"
+      ],
+      "regions": [
+        "United States of America",
+        "America / Canada"
+      ],
+      "stage": "Growth",
+      "partners": "Jared",
+      "app_video_public": false,
+      "demo_day_video_public": false,
+      "app_answers": null,
+      "question_answers": false,
+      "url": "https://www.ycombinator.com/companies/wafer",
+      "api": "https://yc-oss.github.io/api/batches/summer-2025/wafer.json",
+      "edge_case_tags": [
+        "rebranded",
+        "ashby_ats"
+      ],
+      "selection_rationale": "wafer.ai formerly Herdora / afer.ai; Ashby board wafer"
+    },
+    {
+      "id": 24,
+      "name": "Gusto",
+      "slug": "gusto",
+      "former_names": [
+        "ZenPayroll"
+      ],
+      "small_logo_thumb_url": "https://bookface-images.s3.amazonaws.com/small_logos/6ce7845c2e268525f5f04915212ac0a106fb7e3d.png",
+      "website": "https://gusto.com",
+      "all_locations": "San Francisco, CA, USA",
+      "long_description": "Gusto helps more than 500,000 small businesses start, run, and grow. We handle payroll, benefits, HR, compliance, taxes, cashflow and the rest of the heavy lifting so owners can focus on building something meaningful and keep betting big on themselves.\r\n\r\nBusinesses across all industries run their business and teams using the gusto web app, mobile app, or through their favorite AI agent. Gusto is consistently ranked as #1 payroll software and small business software across G2, Newsweek, Forbes, CNBC, Trustpilot and many more. ",
+      "one_liner": "Growing the small business economy with technology and heart",
+      "team_size": 3000,
+      "industry": "B2B",
+      "subindustry": "B2B",
+      "launched_at": 1322045716,
+      "tags": [
+        "Finance",
+        "B2B",
+        "Payroll",
+        "Health Insurance"
+      ],
+      "tags_highlighted": [],
+      "top_company": true,
+      "isHiring": true,
+      "nonprofit": false,
+      "batch": "Winter 2012",
+      "status": "Active",
+      "industries": [
+        "B2B"
+      ],
+      "regions": [
+        "United States of America",
+        "America / Canada",
+        "Remote",
+        "Partly Remote"
+      ],
+      "stage": "Growth",
+      "partners": "Unspecified",
+      "app_video_public": false,
+      "demo_day_video_public": false,
+      "app_answers": null,
+      "question_answers": true,
+      "url": "https://www.ycombinator.com/companies/gusto",
+      "api": "https://yc-oss.github.io/api/batches/winter-2012/gusto.json",
+      "edge_case_tags": [
+        "rebranded",
+        "greenhouse_ats"
+      ],
+      "selection_rationale": "Gusto formerly ZenPayroll"
+    },
+    {
+      "id": 30086,
+      "name": "Autumn",
+      "slug": "autumn",
+      "former_names": [
+        "Recase"
+      ],
+      "small_logo_thumb_url": "https://bookface-images.s3.amazonaws.com/small_logos/0a07377904941bf4027e71549ec3b3c15a3b60dd.png",
+      "website": "https://useautumn.com",
+      "all_locations": "London, England, United Kingdom",
+      "long_description": "Autumn is open-source infrastructure over Stripe that allows AI startups to build their pricing plans quickly, and flexibly. We act as your app's DB and manage who's paying for what, track usage and manage customer feature access.\r\n\r\nYC companies use us because we make it easy to handle common pricing models like usage-based, credits, subscriptions, rollovers and more in 3 functions and no webhooks. \r\n\r\nAs you scale, you get reliable billing, that you can change however you want without wrangling code (we handle versioning, migrations etc), and manage custom pricing too. Everything you could down the line (credits, multiple subscription groups, rollovers, referral program, usage analytics, centralized team billing etc), you can drop in at any point. ",
+      "one_liner": "Billing infrastructure for AI",
+      "team_size": 5,
+      "industry": "B2B",
+      "subindustry": "B2B",
+      "launched_at": 1730430835,
+      "tags": [],
+      "tags_highlighted": [],
+      "top_company": false,
+      "isHiring": true,
+      "nonprofit": false,
+      "batch": "Summer 2025",
+      "status": "Active",
+      "industries": [
+        "B2B"
+      ],
+      "regions": [
+        "United Kingdom",
+        "Europe"
+      ],
+      "stage": "Early",
+      "partners": "Pete",
+      "app_video_public": true,
+      "demo_day_video_public": false,
+      "app_answers": null,
+      "question_answers": false,
+      "url": "https://www.ycombinator.com/companies/autumn",
+      "api": "https://yc-oss.github.io/api/batches/summer-2025/autumn.json",
+      "edge_case_tags": [
+        "similar_company_names",
+        "misleading_ats_collision"
+      ],
+      "selection_rationale": "useautumn.com named 'Autumn' (collides with autumn.ai & ashby:autumn)"
+    },
+    {
+      "id": 30715,
+      "name": "Autumn",
+      "slug": "autumn-ai",
+      "former_names": [
+        "Chiral Labs",
+        "Autumn AI"
+      ],
+      "small_logo_thumb_url": "https://bookface-images.s3.amazonaws.com/small_logos/e9869ac74d16e219c2c3c7a63c96b676e8281762.png",
+      "website": "https://autumn.ai",
+      "all_locations": "San Francisco, CA, USA",
+      "long_description": "Autumn builds research agents that answer questions about people and companies at scale. These AI agents are powered by a live index of over 1 billion people, 100 million companies, and state-of-the-art web research tools. Autumn is already in production with enterprise teams at Brex, Rippling, PostHog across sourcing, enrichment, and identity-verification workflows.\r\n\r\nWe are a small, highly-technical team. Our vision is to be the search engine that agents use when they need to understand people, their networks, and professional lives.",
+      "one_liner": "The people-intelligence company.",
+      "team_size": 4,
+      "industry": "B2B",
+      "subindustry": "B2B -> Infrastructure",
+      "launched_at": 1770313792,
+      "tags": [],
+      "tags_highlighted": [],
+      "top_company": false,
+      "isHiring": true,
+      "nonprofit": false,
+      "batch": "Winter 2026",
+      "status": "Active",
+      "industries": [
+        "B2B",
+        "Infrastructure"
+      ],
+      "regions": [
+        "United States of America",
+        "America / Canada"
+      ],
+      "stage": "Early",
+      "partners": "Ankit",
+      "app_video_public": false,
+      "demo_day_video_public": false,
+      "app_answers": null,
+      "question_answers": false,
+      "url": "https://www.ycombinator.com/companies/autumn-ai",
+      "api": "https://yc-oss.github.io/api/batches/winter-2026/autumn-ai.json",
+      "edge_case_tags": [
+        "similar_company_names",
+        "waas_only"
+      ],
+      "selection_rationale": "autumn.ai also named 'Autumn' (collides with useautumn.com & ashby:autumn)"
+    },
+    {
+      "id": 30973,
+      "name": "General Astronautics",
+      "slug": "generalastro",
+      "former_names": [],
+      "small_logo_thumb_url": "https://bookface-images.s3.amazonaws.com/small_logos/3d7cf823c4893a350166b41685cc7e72de36fe4d.png",
+      "website": "https://generalastro.com/",
+      "all_locations": "San Francisco, CA, USA",
+      "long_description": "Autonomous robotics for space operations.",
+      "one_liner": "Superintelligent space Robots",
+      "team_size": 4,
+      "industry": "Industrials",
+      "subindustry": "Industrials -> Aviation and Space",
+      "launched_at": 1772084363,
+      "tags": [
+        "Aerospace"
+      ],
+      "tags_highlighted": [],
+      "top_company": false,
+      "isHiring": true,
+      "nonprofit": false,
+      "batch": "Winter 2026",
+      "status": "Active",
+      "industries": [
+        "Industrials",
+        "Aviation and Space"
+      ],
+      "regions": [
+        "United States of America",
+        "America / Canada"
+      ],
+      "stage": "Early",
+      "partners": "Jon",
+      "app_video_public": false,
+      "demo_day_video_public": true,
+      "app_answers": null,
+      "question_answers": false,
+      "url": "https://www.ycombinator.com/companies/generalastro",
+      "api": "https://yc-oss.github.io/api/batches/winter-2026/generalastro.json",
+      "edge_case_tags": [
+        "founder_departure",
+        "ambiguous_linkedin",
+        "ashby_ats"
+      ],
+      "selection_rationale": "Shibo Zhou departed to Exa; founder LinkedIn disambiguation"
+    },
+    {
+      "id": 30723,
+      "name": "Miso Labs",
+      "slug": "miso-labs",
+      "former_names": [
+        "Kamino Learning",
+        "Dalta Labs"
+      ],
+      "small_logo_thumb_url": "https://bookface-images.s3.amazonaws.com/small_logos/8dd28df9a99151aedfe26a296d8e112af2bf4edb.png",
+      "website": "https://misolabs.ai",
+      "all_locations": "San Francisco, CA, USA",
+      "long_description": "Miso Labs is building the world\u2019s most emotive foundation models for voice. Our goal is to pass the voice Turing test.",
+      "one_liner": "Emotive foundation voice models",
+      "team_size": 3,
+      "industry": "B2B",
+      "subindustry": "B2B -> Infrastructure",
+      "launched_at": 1780176393,
+      "tags": [],
+      "tags_highlighted": [],
+      "top_company": false,
+      "isHiring": true,
+      "nonprofit": false,
+      "batch": "Spring 2026",
+      "status": "Active",
+      "industries": [
+        "B2B",
+        "Infrastructure"
+      ],
+      "regions": [
+        "United States of America",
+        "America / Canada"
+      ],
+      "stage": "Early",
+      "partners": "Harj",
+      "app_video_public": false,
+      "demo_day_video_public": false,
+      "app_answers": null,
+      "question_answers": false,
+      "url": "https://www.ycombinator.com/companies/miso-labs",
+      "api": "https://yc-oss.github.io/api/batches/spring-2026/miso-labs.json",
+      "edge_case_tags": [
+        "ambiguous_founder_titles",
+        "ashby_ats"
+      ],
+      "selection_rationale": "Aoden Teo (CEO) vs Cassidy Dalva (President) inverted in v4"
+    },
+    {
+      "id": 30927,
+      "name": "Oxus",
+      "slug": "oxus",
+      "former_names": [],
+      "small_logo_thumb_url": "https://bookface-images.s3.amazonaws.com/small_logos/ece043321e153a7271fa8a0ce88ad2f409b18fe3.png",
+      "website": "https://oxus-ai.com/",
+      "all_locations": "San Francisco, CA, USA",
+      "long_description": "Oxus automates internal audits for pre-IPO and public companies using AI. Companies including leading payroll providers, public biotechs, and social media enterprises work with us to streamline audit workflows and get audits done 10x faster. \r\n\r\nLearn more at: https://www.oxus-ai.com/",
+      "one_liner": "AI-powered automation for internal audit workflows",
+      "team_size": 3,
+      "industry": "B2B",
+      "subindustry": "B2B",
+      "launched_at": 1765688555,
+      "tags": [],
+      "tags_highlighted": [],
+      "top_company": false,
+      "isHiring": true,
+      "nonprofit": false,
+      "batch": "Winter 2026",
+      "status": "Active",
+      "industries": [
+        "B2B"
+      ],
+      "regions": [
+        "United States of America",
+        "America / Canada"
+      ],
+      "stage": "Early",
+      "partners": "Diana",
+      "app_video_public": false,
+      "demo_day_video_public": false,
+      "app_answers": null,
+      "question_answers": false,
+      "url": "https://www.ycombinator.com/companies/oxus",
+      "api": "https://yc-oss.github.io/api/batches/winter-2026/oxus.json",
+      "edge_case_tags": [
+        "ambiguous_founder_linkedin",
+        "misleading_funding_savings",
+        "waas_and_native"
+      ],
+      "selection_rationale": "Janet/Melinda Liu common-name LinkedIn collision + '$160M saved' trap"
+    },
+    {
+      "id": 30566,
+      "name": "Preseen",
+      "slug": "preseen",
+      "former_names": [
+        "Alpha's Game",
+        "Ludus",
+        "Ludus Labs",
+        "Rid",
+        "Chestnut Forty"
+      ],
+      "small_logo_thumb_url": "https://bookface-images.s3.amazonaws.com/small_logos/d3f865392a561957ea87a2b63d31fc9ba6611e6d.png",
+      "website": "https://preseen.com",
+      "all_locations": "San Francisco, CA, USA",
+      "long_description": "We build forecasting agents for global macro events. ",
+      "one_liner": "The AI forecasting company for global macro events. ",
+      "team_size": 1,
+      "industry": "B2B",
+      "subindustry": "B2B -> Analytics",
+      "launched_at": 1754272842,
+      "tags": [],
+      "tags_highlighted": [],
+      "top_company": false,
+      "isHiring": false,
+      "nonprofit": false,
+      "batch": "Summer 2025",
+      "status": "Active",
+      "industries": [
+        "B2B",
+        "Analytics"
+      ],
+      "regions": [
+        "United States of America",
+        "America / Canada"
+      ],
+      "stage": "Early",
+      "partners": "Jared",
+      "app_video_public": false,
+      "demo_day_video_public": false,
+      "app_answers": null,
+      "question_answers": false,
+      "url": "https://www.ycombinator.com/companies/preseen",
+      "api": "https://yc-oss.github.io/api/batches/summer-2025/preseen.json",
+      "edge_case_tags": [
+        "vc_blog_funding_tier_trap",
+        "waas_only"
+      ],
+      "selection_rationale": "Preseen $5.6M announced on South Park Commons VC newsletter (Tier-2 vs Tier-1)"
+    },
+    {
+      "id": 30609,
+      "name": "Halluminate",
+      "slug": "halluminate",
+      "former_names": [],
+      "small_logo_thumb_url": "https://bookface-images.s3.amazonaws.com/small_logos/cfaedb4fd05adec967fa47a152e7df6f7765ef6c.png",
+      "website": "https://halluminate.ai/",
+      "all_locations": "San Francisco, CA, USA",
+      "long_description": "AI today is capable of solving the world\u2019s most complex math problems, writing the majority of our software, and soon automating research itself. The world of verifiable domains is being mastered at a stunning rate.\r\n\r\nHowever, these same systems still struggle to build realistic financial models, deliver client ready powerpoint presentations, or grasp the nuance of well-balanced strategic analyses. Generally intelligent AI coworkers across finance, consulting, insurance, operations, and other forms of knowledge work will transform our economy. But they haven\u2019t arrived yet.\r\n\r\nThe good news is that we have the recipe to build them.\r\n\r\nHalluminate is a data research lab building the benchmarks and RL environments needed to push the frontier of AI in knowledge work. Our first area of focus is financial services, but we are rapidly expanding to adjacent verticals.\r\n\r\nIn the last 10 months we have:\r\n\r\n- Grown from $0 to a mid-eight-figure revenue run rate while remaining strongly profitable\r\n- Built and scaled RL environments with four of the five leading closed-source U.S. AI labs\r\n- Released Westworld Due Diligence, a leading frontier benchmark for realistic financial work\r\n- Built an interdisciplinary team of former founders, researchers, particle physicists, experts, and engineers from Meta, Scale AI, Capital One Labs, McKinsey, Goldman Sachs and more\r\n\r\nIf that excites you, join us! ",
+      "one_liner": "Data and RL environments to automate knowledge work",
+      "team_size": 5,
+      "industry": "B2B",
+      "subindustry": "B2B",
+      "launched_at": 1750270235,
+      "tags": [],
+      "tags_highlighted": [],
+      "top_company": false,
+      "isHiring": true,
+      "nonprofit": false,
+      "batch": "Summer 2025",
+      "status": "Active",
+      "industries": [
+        "B2B"
+      ],
+      "regions": [
+        "United States of America",
+        "America / Canada"
+      ],
+      "stage": "Early",
+      "partners": "Jon",
+      "app_video_public": false,
+      "demo_day_video_public": false,
+      "app_answers": null,
+      "question_answers": false,
+      "url": "https://www.ycombinator.com/companies/halluminate",
+      "api": "https://yc-oss.github.io/api/batches/summer-2025/halluminate.json",
+      "edge_case_tags": [
+        "verified_primary_funding",
+        "ashby_ats",
+        "salary_published"
+      ],
+      "selection_rationale": "Halluminate $30M primary blog + Ashby salaries ($215k-$275k)"
+    },
+    {
+      "id": 35456,
+      "name": "Lucebox",
+      "slug": "lucebox",
+      "former_names": [],
+      "small_logo_thumb_url": "https://bookface-images.s3.amazonaws.com/small_logos/398710e85d03147369f3aa9dc04488ccb8c9c530.png",
+      "website": "https://www.lucebox.com/",
+      "all_locations": "Milan, Lombardy, Italy",
+      "long_description": "Lucebox makes workstations for local AI inference. They're private, always-on machines that arrive with Lucebox's inference engine installed and tuned, so developers point Claude Code, Codex or OpenCode on their own hardware. Lucebox is building toward a new category of self-improving personal AI computers that learn from the work you do every day, training small models on your own context until they're faster and better than the cloud at your tasks. The engine is open source, with 2.9K stars on GitHub and 95K+ downloads on Hugging Face.",
+      "one_liner": "Self-improving inference workstation",
+      "team_size": 2,
+      "industry": "Consumer",
+      "subindustry": "Consumer -> Consumer Electronics",
+      "launched_at": 1791469959,
+      "tags": [
+        "Hardware",
+        "Open Source"
+      ],
+      "tags_highlighted": [],
+      "top_company": false,
+      "isHiring": true,
+      "nonprofit": false,
+      "batch": "Winter 2027",
+      "status": "Active",
+      "industries": [
+        "Consumer",
+        "Consumer Electronics"
+      ],
+      "regions": [
+        "Italy",
+        "Europe"
+      ],
+      "stage": "Early",
+      "partners": "Jon",
+      "app_video_public": false,
+      "demo_day_video_public": false,
+      "app_answers": null,
+      "question_answers": false,
+      "url": "https://www.ycombinator.com/companies/lucebox",
+      "api": "https://yc-oss.github.io/api/batches/winter-2027/lucebox.json",
+      "edge_case_tags": [
+        "undisclosed_funding",
+        "hardware_one_time_pricing",
+        "waas_only"
+      ],
+      "selection_rationale": "Undisclosed funding + $5,999 hardware pricing shadowed by cloud comparisons"
+    },
+    {
+      "id": 31041,
+      "name": "Ploy",
+      "slug": "ploy",
+      "former_names": [
+        "[Placeholder] Bryant Chou NewCo"
+      ],
+      "small_logo_thumb_url": "https://bookface-images.s3.amazonaws.com/small_logos/ccc3c5e484f835514f0cfb2db7ddd1510a6b0be4.png",
+      "website": "https://ploy.ai",
+      "all_locations": "San Francisco, CA, USA",
+      "long_description": "",
+      "one_liner": "Ploy turns your website into your company's growth engine. ",
+      "team_size": 14,
+      "industry": "B2B",
+      "subindustry": "B2B",
+      "launched_at": 1780958556,
+      "tags": [],
+      "tags_highlighted": [],
+      "top_company": false,
+      "isHiring": true,
+      "nonprofit": false,
+      "batch": "Spring 2026",
+      "status": "Active",
+      "industries": [
+        "B2B"
+      ],
+      "regions": [
+        "United States of America",
+        "America / Canada",
+        "Remote",
+        "Partly Remote"
+      ],
+      "stage": "Early",
+      "partners": "Garry",
+      "app_video_public": false,
+      "demo_day_video_public": false,
+      "app_answers": null,
+      "question_answers": false,
+      "url": "https://www.ycombinator.com/companies/ploy",
+      "api": "https://yc-oss.github.io/api/batches/spring-2026/ploy.json",
+      "edge_case_tags": [
+        "missing_salary_mixed",
+        "ashby_ats",
+        "broken_pricing_js"
+      ],
+      "selection_rationale": "Ploy has 1 salaried AE role and 5 roles missing salary"
+    },
+    {
+      "id": 30914,
+      "name": "Sunflower",
+      "slug": "sunflower",
+      "former_names": [],
+      "small_logo_thumb_url": "https://bookface-images.s3.amazonaws.com/small_logos/ae86a0721b6effe108baf0067f19c1305be5c48b.png",
+      "website": "https://sunflowerclinic.com/",
+      "all_locations": "San Francisco, CA, USA",
+      "long_description": "Sunflower is building an AI-native telemedicine clinic for addiction. There are over 18,750 patients on a waitlist for Therapy or Meds, representing $153M worth of TAM just waiting to be served. \r\n\r\nWe started by launching Sunflower Sober, the first AI Sponsor for addiction which grew to 100 MAU in less than 6 months and currently driving about $1.5M in run-rate worth of subscription app revenue.  \r\n\r\nSunflower Sober is currently pacing to add over 800,000 new users a year which means we are growing literally faster than Alcoholics Anonymous. \r\n\r\nWe have built one of the largest and most deeply loved brands within sobriety, and now we are building the clinical services underneath this brand to better fulfill on our mission & serve Medicaid who spends over $30B a year on SUD services. \r\n\r\nSunflower is founded by Koby who previously led Growth at Rupa from $5M to $75M/year. Our team includes clinical leaders (MDs / LPCs) from the Mayo Clinic, Choose Your Horizon, & Charlie Health. ",
+      "one_liner": "We are building an AI-native telemedicine clinic for addiction. \ud83c\udf3b",
+      "team_size": 15,
+      "industry": "Healthcare",
+      "subindustry": "Healthcare -> Healthcare Services",
+      "launched_at": 1757558729,
+      "tags": [],
+      "tags_highlighted": [],
+      "top_company": false,
+      "isHiring": true,
+      "nonprofit": false,
+      "batch": "Summer 2026",
+      "status": "Active",
+      "industries": [
+        "Healthcare",
+        "Healthcare Services"
+      ],
+      "regions": [
+        "United States of America",
+        "America / Canada",
+        "Remote",
+        "Partly Remote"
+      ],
+      "stage": "Early",
+      "partners": "Garry",
+      "app_video_public": false,
+      "demo_day_video_public": false,
+      "app_answers": null,
+      "question_answers": false,
+      "url": "https://www.ycombinator.com/companies/sunflower",
+      "api": "https://yc-oss.github.io/api/batches/summer-2026/sunflower.json",
+      "edge_case_tags": [
+        "hourly_salary_trap",
+        "ashby_ats"
+      ],
+      "selection_rationale": "Sunflower has $125/hr PMHNP hourly trap alongside $60k-$90k salaried therapist"
+    },
+    {
+      "id": 31040,
+      "name": "CatchBack Cards",
+      "slug": "catchback-cards",
+      "former_names": [],
+      "small_logo_thumb_url": "https://bookface-images.s3.amazonaws.com/small_logos/8f942ca456108e32e9d31bad4a83c39521732358.png",
+      "website": "https://catchbackcards.com",
+      "all_locations": "San Francisco, CA, USA",
+      "long_description": "CatchBack Cards is a mobile app and website platform for maximizing the thrill of collecting Pokemon and Sports cards. We allow collectors to create custom mystery packs with personalized chases and customized odds with cryptographically trusted tooling. Users can rip open digital packs and get physical cards shipped to them, receive buyback offers on cards pulled from their mystery packs sent straight to Venmo and PayPal, and buy/sell cards in our $1 marketplace.\r\n",
+      "one_liner": "The most thrilling way to create and rip digital collectible packs",
+      "team_size": 7,
+      "industry": "Consumer",
+      "subindustry": "Consumer -> Gaming",
+      "launched_at": 1769404688,
+      "tags": [],
+      "tags_highlighted": [],
+      "top_company": false,
+      "isHiring": true,
+      "nonprofit": false,
+      "batch": "Winter 2026",
+      "status": "Active",
+      "industries": [
+        "Consumer",
+        "Gaming"
+      ],
+      "regions": [
+        "United States of America",
+        "America / Canada"
+      ],
+      "stage": "Early",
+      "partners": "Brad",
+      "app_video_public": false,
+      "demo_day_video_public": false,
+      "app_answers": null,
+      "question_answers": false,
+      "url": "https://www.ycombinator.com/companies/catchback-cards",
+      "api": "https://yc-oss.github.io/api/batches/winter-2026/catchback-cards.json",
+      "edge_case_tags": [
+        "duplicate_jobs_waas_native",
+        "no_ats_native"
+      ],
+      "selection_rationale": "CatchBack has both WaaS and native careers cards requiring dedup"
+    },
+    {
+      "id": 30923,
+      "name": "Frontier Computing",
+      "slug": "frontier-computing",
+      "former_names": [],
+      "small_logo_thumb_url": "https://bookface-images.s3.amazonaws.com/small_logos/a10237e5548f0937c67885cb916abadcaa74cc08.png",
+      "website": "https://frontier.site",
+      "all_locations": "London, England, United Kingdom",
+      "long_description": "Frontier is first to grow biological brains at scale, serving biological neural nets with substrate-level colocation of memory and compute, enabling highly cost effective training of large parameter count models.\r\n\r\nWhile academia has traditionally been limited to ~1M neurons in vitro, Frontier has built a pathway to scale to 100M+ neurons by circumventing traditional scaling challenges in biological culture, demonstrating this strategy's functionality by training a biological brain using this scaling primitive to play Frogger.\r\n\r\nFrontier is now growing exascale compute clusters to produce substrates capable of long-horizon language reasoning while operating at much higher sample efficiencies than traditional architectures, and collocating memory with compute to enable significantly larger parameter counts than would be tractable for training within traditional compute clusters.",
+      "one_liner": "Frontier grows scalable biological brains as an ML training substrate",
+      "team_size": 3,
+      "industry": "Industrials",
+      "subindustry": "Industrials",
+      "launched_at": 1788161513,
+      "tags": [
+        "Hard Tech",
+        "Hardware",
+        "AI"
+      ],
+      "tags_highlighted": [],
+      "top_company": false,
+      "isHiring": true,
+      "nonprofit": false,
+      "batch": "Summer 2026",
+      "status": "Active",
+      "industries": [
+        "Industrials"
+      ],
+      "regions": [
+        "United Kingdom",
+        "Europe"
+      ],
+      "stage": "Early",
+      "partners": "Harshita",
+      "app_video_public": false,
+      "demo_day_video_public": false,
+      "app_answers": null,
+      "question_answers": false,
+      "url": "https://www.ycombinator.com/companies/frontier-computing",
+      "api": "https://yc-oss.github.io/api/batches/summer-2026/frontier-computing.json",
+      "edge_case_tags": [
+        "duplicate_jobs_waas_native",
+        "salary_published"
+      ],
+      "selection_rationale": "Frontier Computing overlaps WaaS + native careers"
+    },
+    {
+      "id": 30663,
+      "name": "Tesora",
+      "slug": "tesora",
+      "former_names": [
+        "Tesora AI"
+      ],
+      "small_logo_thumb_url": "https://bookface-images.s3.amazonaws.com/small_logos/2793bc4802e1c1cddfc383aed3ac255ec33a0465.png",
+      "website": "https://tesora.ai",
+      "all_locations": "San Francisco, CA, USA",
+      "long_description": "Tesora builds frontier AI agents for actuaries at P&C carriers, reinsurers, and MGAs. The agents handle the assembly, pulling the data, running the method, and deploying the rater, while you review the work and make every call. We deploy inside the stack you already run, on your infra and under your IT team's control, with no shared servers and nothing to rip out. Your data never trains our models, or anyone else's. We treat this as a partnership so we stay hands-on until the work is live and holding up in production. That standard runs through our security posture too: SOC 2 Type II certified, with a full audit trail behind every change.\r\n\r\nThe part of the job that matters is actuarial judgment, and we automate everything around it so you get back to the work only you can do. Built by AI technologists and actuaries who want to see this exist and backed by Y Combinator & other top investors.",
+      "one_liner": "Frontier AI for Actuaries",
+      "team_size": 5,
+      "industry": "Fintech",
+      "subindustry": "Fintech -> Insurance",
+      "launched_at": 1755571936,
+      "tags": [
+        "API",
+        "Insurance",
+        "AI"
+      ],
+      "tags_highlighted": [],
+      "top_company": false,
+      "isHiring": true,
+      "nonprofit": false,
+      "batch": "Summer 2025",
+      "status": "Active",
+      "industries": [
+        "Fintech",
+        "Insurance"
+      ],
+      "regions": [
+        "United States of America",
+        "America / Canada"
+      ],
+      "stage": "Early",
+      "partners": "Brad",
+      "app_video_public": false,
+      "demo_day_video_public": false,
+      "app_answers": null,
+      "question_answers": false,
+      "url": "https://www.ycombinator.com/companies/tesora",
+      "api": "https://yc-oss.github.io/api/batches/summer-2025/tesora.json",
+      "edge_case_tags": [
+        "open_application_only",
+        "stale_careers"
+      ],
+      "selection_rationale": "tesora.ai/careers is Open Application only without specific open roles"
+    },
+    {
+      "id": 30944,
+      "name": "Prism",
+      "slug": "tryprism",
+      "former_names": [
+        "Grappl",
+        "HireGlide"
+      ],
+      "small_logo_thumb_url": "https://bookface-images.s3.amazonaws.com/small_logos/6e52603aa2143dd9017a5e541c9233008c5afe63.png",
+      "website": "https://tryprism.com/",
+      "all_locations": "London, England, United Kingdom",
+      "long_description": "Prism is an AI-native recruiting agency. We use software and agents to find companies better people faster.\r\n\r\n",
+      "one_liner": "AI-native recruiting agency",
+      "team_size": 3,
+      "industry": "B2B",
+      "subindustry": "B2B -> Recruiting and Talent",
+      "launched_at": 1762295048,
+      "tags": [],
+      "tags_highlighted": [],
+      "top_company": false,
+      "isHiring": false,
+      "nonprofit": false,
+      "batch": "Spring 2026",
+      "status": "Active",
+      "industries": [
+        "B2B",
+        "Recruiting and Talent"
+      ],
+      "regions": [
+        "United Kingdom",
+        "Europe"
+      ],
+      "stage": "Early",
+      "partners": "Tom",
+      "app_video_public": false,
+      "demo_day_video_public": false,
+      "app_answers": null,
+      "question_answers": false,
+      "url": "https://www.ycombinator.com/companies/tryprism",
+      "api": "https://yc-oss.github.io/api/batches/spring-2026/tryprism.json",
+      "edge_case_tags": [
+        "careers_login_redirect",
+        "no_longer_hiring"
+      ],
+      "selection_rationale": "tryprism.com/careers redirects to /candidate-login?redirectTo=%2Fcareers"
+    }
+  ]
+}
