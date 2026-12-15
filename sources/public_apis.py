@@ -87,12 +87,16 @@ def fetch_waas_company(yc_slug: str | None) -> dict:
             "ats_type": "waas",
             "ats_slug": yc_slug,
             "title": j.get("title") or "",
+            "department": j.get("role") or j.get("department") or None,
+            "employment_type": j.get("job_type") or "full_time",
             "location": j.get("pretty_location") or j.get("location") or "",
             "remote": j.get("remote"),
+            "is_remote": bool(j.get("remote")) or "remote" in str(j.get("pretty_location") or j.get("location") or "").lower(),
             "salary_min": j.get("salary_min"),
             "salary_max": j.get("salary_max"),
             "equity_min": j.get("equity_min"),
             "equity_max": j.get("equity_max"),
+            "offers_equity": bool(j.get("equity_min") or j.get("equity_max")),
             "job_url": f"https://www.workatastartup.com/jobs/{j.get('id')}" if j.get("id") else url,
             "description": (j.get("description") or "")[:3000],
             "source_url": url,
@@ -102,12 +106,30 @@ def fetch_waas_company(yc_slug: str | None) -> dict:
     for f in raw_founders:
         if not isinstance(f, dict):
             continue
+        past_raw = f.get("pastCompanies") or f.get("past_companies")
+        if isinstance(past_raw, list):
+            past_cos = [str(x).strip() for x in past_raw if str(x).strip()]
+        elif isinstance(past_raw, str) and past_raw.strip():
+            past_cos = [x.strip() for x in past_raw.split(",") if x.strip()]
+        else:
+            past_cos = []
+        edu_raw = f.get("education") or f.get("schools")
+        if isinstance(edu_raw, list):
+            edu_list = [str(x).strip() for x in edu_raw if str(x).strip()]
+        elif isinstance(edu_raw, str) and edu_raw.strip():
+            edu_list = [x.strip() for x in edu_raw.split(",") if x.strip()]
+        else:
+            edu_list = []
         founders.append({
             "full_name": f.get("full_name") or f.get("name") or "",
             "title": f.get("title") or "Founder",
             "linkedin": f.get("linkedin_url") or f.get("linkedin") or None,
-            "twitter": f.get("twitter_url") or None,
-            "bio": f.get("founder_bio") or "",
+            "twitter": f.get("twitter_url") or f.get("twitter") or None,
+            "bio": (f.get("bio") or f.get("founder_bio") or "").strip(),
+            "avatar_url": f.get("avatarUrl") or f.get("avatar_url") or f.get("avatar_thumb_url") or f.get("photo_url") or None,
+            "past_companies": past_cos[:8],
+            "education": edu_list[:6],
+            "evidence_url": url,
         })
 
     return {"found": True, "url": url, "company": comp, "jobs": jobs, "founders": founders}
@@ -127,16 +149,24 @@ def fetch_ats_board(provider: str, slug: str) -> dict:
             data = json.loads(r["body"])
             for j in data.get("jobs") or []:
                 comp = j.get("compensation") or {}
+                comp_sum = comp.get("compensationTierSummary") or ""
                 out["jobs"].append({
                     "global_id": f"ashby:{j.get('id')}",
                     "ats_type": "ashby",
                     "ats_slug": slug_clean,
+                    "ats_id": str(j.get("id") or ""),
                     "title": j.get("title") or "",
+                    "department": j.get("department") or None,
+                    "team": j.get("team") or None,
+                    "employment_type": j.get("employmentType") or None,
                     "location": j.get("location") or "",
                     "workplace_type": j.get("workplaceType") or ("remote" if j.get("isRemote") else "onsite"),
                     "is_remote": bool(j.get("isRemote")),
+                    "offers_equity": ("%" in comp_sum) or ("equity" in comp_sum.lower()),
+                    "posted_at": j.get("publishedAt") or None,
                     "job_url": j.get("jobUrl") or f"https://jobs.ashbyhq.com/{slug_clean}/{j.get('id')}",
-                    "comp_summary": comp.get("compensationTierSummary") or "",
+                    "apply_url": j.get("applyUrl") or j.get("jobUrl") or f"https://jobs.ashbyhq.com/{slug_clean}/{j.get('id')}",
+                    "comp_summary": comp_sum,
                     "description": (j.get("descriptionPlain") or "")[:3500],
                 })
             out["raw_text"] = r["body"][:6000]
@@ -149,14 +179,18 @@ def fetch_ats_board(provider: str, slug: str) -> dict:
             data = json.loads(r["body"])
             for j in data.get("jobs") or []:
                 loc = (j.get("location") or {}).get("name") or ""
+                depts = [d.get("name") for d in (j.get("departments") or []) if isinstance(d, dict) and d.get("name")]
                 desc = BeautifulSoup(html.unescape(j.get("content") or ""), "html.parser").get_text(" ", strip=True)
                 out["jobs"].append({
                     "global_id": f"greenhouse:{j.get('id')}",
                     "ats_type": "greenhouse",
                     "ats_slug": slug_clean,
+                    "ats_id": str(j.get("id") or ""),
                     "title": j.get("title") or "",
+                    "department": depts[0] if depts else None,
                     "location": loc,
                     "is_remote": "remote" in loc.lower(),
+                    "posted_at": j.get("updated_at") or None,
                     "job_url": j.get("absolute_url") or out["board_url"],
                     "description": desc[:3500],
                 })
@@ -175,11 +209,16 @@ def fetch_ats_board(provider: str, slug: str) -> dict:
                     "global_id": f"lever:{j.get('id')}",
                     "ats_type": "lever",
                     "ats_slug": slug_clean,
+                    "ats_id": str(j.get("id") or ""),
                     "title": j.get("text") or "",
+                    "department": cats.get("department") or None,
+                    "team": cats.get("team") or None,
+                    "employment_type": cats.get("commitment") or None,
                     "location": loc,
                     "workplace_type": (j.get("workplaceType") or "unspecified").lower(),
                     "is_remote": "remote" in (loc + " " + str(j.get("workplaceType") or "")).lower(),
                     "job_url": j.get("hostedUrl") or out["board_url"],
+                    "apply_url": j.get("applyUrl") or j.get("hostedUrl") or out["board_url"],
                     "description": (j.get("descriptionPlain") or "")[:3500],
                 })
             out["raw_text"] = r["body"][:6000]

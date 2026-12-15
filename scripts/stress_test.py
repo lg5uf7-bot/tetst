@@ -35,6 +35,7 @@ from extractors.deterministic import (
     classify_funding_tier,
     enrich_job_fields,
     extract_deterministic_native_jobs,
+    extract_founder_bio_signals,
     extract_pricing_cues,
     is_valid_careers_page,
     parse_funding_evidence,
@@ -318,8 +319,52 @@ def process_one_stress(c: dict[str, Any], *, run_exa: bool = True, max_exa_inter
         pm = determine_pricing_model(dom, p_quotes, pages, "unknown", "B2B_SaaS") if home["http_code"] == 200 else "unknown"
         logo_url = verify_logo_url(dom, home["signals"]["meta"]) if home["http_code"] == 200 else None
 
+        # Extract public social links, GitHub URL, and public contact emails deterministically from homepage
+        social_links: dict[str, str] = {}
+        github_url = ""
+        for lk in (home["signals"].get("links") or []):
+            lu = (lk.get("url") or "").strip()
+            low_u = lu.lower()
+            if "github.com/" in low_u and not github_url:
+                m_gh = re.match(r"(https?://github\.com/[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)?)", lu, re.I)
+                if m_gh and not any(x in low_u for x in ("/login", "/signup", "/features", "/pricing")):
+                    github_url = m_gh.group(1)
+                    social_links.setdefault("github", github_url)
+            elif ("twitter.com/" in low_u or "x.com/" in low_u) and "x" not in social_links:
+                if not any(x in low_u for x in ("/intent/", "/share")):
+                    social_links["x"] = lu.split("?")[0]
+            elif "linkedin.com/company/" in low_u and "linkedin" not in social_links:
+                social_links["linkedin"] = lu.split("?")[0]
+            elif "youtube.com/" in low_u and "youtube" not in social_links:
+                social_links["youtube"] = lu.split("?")[0]
+
+        contact_emails = sorted({
+            m.lower()
+            for m in re.findall(r"\b(?:hello|hi|contact|info|support|jobs|careers|team|sales|founders?)@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b", combined_md, re.I)
+        })[:5]
+
+        long_desc = (c.get("long_description") or "").strip()
+        tags = [str(x).strip() for x in (c.get("tags") or []) if x]
+        industries = [str(x).strip() for x in (c.get("industries") or []) if x]
+        primary_ind = (c.get("industry") or (industries[0] if industries else "")).strip()
+        sub_cats = [x for x in industries if x and x.lower() != primary_ind.lower()]
+        year_founded = None
+        if c.get("launched_at"):
+            try:
+                year_founded = datetime.fromtimestamp(int(c["launched_at"]), tz=timezone.utc).year
+            except Exception:
+                year_founded = None
+        if not year_founded:
+            m_yr = re.search(r"\b(20[0-2]\d)\b", str(batch))
+            if m_yr:
+                year_founded = int(m_yr.group(1))
+        is_oss = bool(github_url) or any(
+            k in f"{long_desc} {c.get('one_liner') or ''} {' '.join(tags)}".lower()
+            for k in ("open source", "open-source")
+        )
+
         founders = []
-        for f in waas.get("founders", [])[:3]:
+        for f in waas.get("founders", [])[:5]:
             fn = (f.get("full_name") or "").strip()
             if not fn:
                 continue
@@ -330,19 +375,39 @@ def process_one_stress(c: dict[str, Any], *, run_exa: bool = True, max_exa_inter
                 if l429:
                     exa_429s += 1
             li_det = verify_linkedin_from_search(fn, name, dom, li_hits)
+            bio_text = (f.get("bio") or "").strip()
+            past_cos = f.get("past_companies") or []
+            edu_list = f.get("education") or []
+            if bio_text and (not past_cos or not edu_list):
+                p_bio, e_bio = extract_founder_bio_signals(bio_text)
+                if not past_cos:
+                    past_cos = p_bio
+                if not edu_list:
+                    edu_list = e_bio
             founders.append({
                 "full_name": fn,
                 "title": f.get("title") or "Co-Founder",
                 "is_current": False if li_det.get("departure_signal") else True,
                 "linkedin_url": li_det.get("verified_linkedin") or f.get("linkedin"),
                 "linkedin_status": "verified" if li_det.get("verified_linkedin") else ("unverified_waas" if f.get("linkedin") else "missing"),
+                "twitter_url": f.get("twitter"),
+                "bio": bio_text,
                 "avatar_url": sanitize_avatar_url(f.get("avatar_url")),
+                "past_companies": past_cos,
+                "education": edu_list,
+                "evidence_url": f.get("evidence_url") or (f"https://www.workatastartup.com/companies/{yc_slug}" if yc_slug else None),
             })
 
         raw = {
             "startup": {
                 "domain": dom, "name": name, "website_url": website, "yc_slug": yc_slug,
-                "yc_batch": batch, "one_liner": c.get("one_liner") or "", "industry": c.get("industry") or "",
+                "yc_batch": batch, "one_liner": c.get("one_liner") or "", "description": long_desc,
+                "industry": primary_ind, "sub_categories": sub_cats, "smart_tags": tags,
+                "team_size": c.get("team_size"), "year_founded": year_founded,
+                "yc_stage": c.get("stage") or "", "regions": c.get("regions") or [],
+                "is_open_source": is_oss, "github_url": github_url,
+                "social_links": social_links, "contact_emails": contact_emails,
+                "yc_url": c.get("url") or (f"https://www.ycombinator.com/companies/{yc_slug}" if yc_slug else ""),
                 "operational_status": op_status, "former_names": c.get("former_names") or [],
                 "hq_location": c.get("all_locations") or "", "pricing_model": pm,
                 "verified_ats": verified_ats, "waas_jobs_count": len(waas_jobs),

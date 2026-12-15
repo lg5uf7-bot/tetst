@@ -129,6 +129,94 @@ def test_map_approved_no_null_on_not_null_columns():
     assert j["ats_slug"] == "fractional.app"
 
 
+def test_map_approved_rich_enrichment_fields():
+    raw = {
+        "startup": {
+            "domain": "hitpayapp.com",
+            "name": "HitPay",
+            "website_url": "https://www.hitpayapp.com",
+            "yc_slug": "hitpay",
+            "yc_batch": "Summer 2021",
+            "one_liner": "Full-stack AI payments infrastructure for APAC",
+            "description": "HitPay is a full-stack payments infrastructure platform for growing businesses in APAC. Regulated across six markets.",
+            "industry": "Fintech",
+            "sub_categories": ["Payments"],
+            "smart_tags": ["Fintech", "Payments", "B2B"],
+            "team_size": 42,
+            "year_founded": 2021,
+            "hq_location": "Singapore, Singapore",
+            "is_open_source": True,
+            "github_url": "https://github.com/hitpay",
+            "social_links": {"github": "https://github.com/hitpay", "x": "https://x.com/hitpay"},
+            "contact_emails": ["hello@hitpayapp.com"],
+            "operational_status": "Active",
+            "home_http_code": 200,
+            "home_final_url": "https://www.hitpayapp.com",
+            "home_provider": "direct_http",
+            "home_chars": 2400,
+            "pages_meta": [{"url": "https://www.hitpayapp.com", "http_code": 200, "provider": "direct_http", "chars": 2400}],
+        },
+        "jobs": [
+            {
+                "global_id": "ashby:hp-1",
+                "title": "Senior Python Engineer",
+                "ats_type": "ashby",
+                "ats_slug": "hitpay",
+                "job_url": "https://jobs.ashbyhq.com/hitpay/hp-1",
+                "location": "Singapore",
+                "employment_type": "full_time",
+                "required_skills": ["Python", "SQL"],
+                "country_iso": "SG",
+                "region": "APAC",
+                "salary_min": 140000,
+                "salary_max": 180000,
+                "salary_quote": "$140K – $180K",
+                "offers_equity": True,
+            }
+        ],
+        "founders": [
+            {
+                "full_name": "Aditya Haripurkar",
+                "title": "Co-Founder & CEO",
+                "linkedin_url": "https://www.linkedin.com/in/aditya",
+                "linkedin_status": "verified",
+                "twitter_url": "https://x.com/aditya",
+                "bio": "Previously built payments at Stripe.",
+                "evidence_url": "https://www.workatastartup.com/companies/hitpay",
+            }
+        ],
+    }
+    gate = evaluate_company_record(raw, dataset_name="unit", pipeline_version="v5.4")
+    sr, jr, fr, _ = map_approved_to_supabase(gate, raw)
+    assert sr["description"].startswith("HitPay is a full-stack")
+    assert sr["sub_categories"] == ["Payments"]
+    assert "Fintech" in sr["smart_tags"]
+    assert sr["team_size"] == 42
+    assert sr["year_founded"] == 2021
+    assert sr["country"] == "Singapore"
+    assert sr["github_url"] == "https://github.com/hitpay"
+    assert sr["contact_emails"] == ["hello@hitpayapp.com"]
+    assert sr["business_model"] == "Fintech"
+    assert jr[0]["required_skills"] == ["Python", "SQL"]
+    assert jr[0]["country_iso"] == "SG"
+    assert jr[0]["region"] == "APAC"
+    assert jr[0]["offers_equity"] is True
+    assert fr[0]["bio"] == "Previously built payments at Stripe."
+    assert fr[0]["headline"] == "Co-Founder & CEO at HitPay"
+    assert fr[0]["location"] == "Singapore, Singapore"
+    assert fr[0]["social_links"]["x"] == "https://x.com/aditya"
+
+
+def test_country_region_and_founder_bio_signals():
+    from extractors.deterministic import extract_founder_bio_signals, infer_country_region
+
+    assert infer_country_region("Denver, CO") == ("US", "North America")
+    assert infer_country_region("London, UK") == ("GB", "Europe")
+    past, edu = extract_founder_bio_signals("Previously at Stripe and ex-Google. Studied CS at Stanford and MIT.")
+    assert "Stripe" in past and "Google" in past
+    assert "Stanford" in edu and "MIT" in edu
+
+
 def test_supabase_seen_keys_and_system1_push(tmp_path: Path):
     calls: list[tuple[str, str, dict | list | None]] = []
 

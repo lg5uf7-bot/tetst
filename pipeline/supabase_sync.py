@@ -248,6 +248,50 @@ def get_seen_keys_from_supabase(sb: SupabaseREST) -> tuple[set[str], set[str]]:
     return seen_domains, seen_slugs
 
 
+def _infer_country_from_hq(hq: str) -> str | None:
+    s = (hq or "").strip()
+    if not s:
+        return None
+    last = s.split(";")[0].split(",")[-1].strip()
+    if last in ("USA", "US", "United States"):
+        return "USA"
+    if len(last) == 2 and last.isupper():
+        return "USA"
+    return last[:80] or None
+
+
+def _infer_ai_tier(text: str, tags: list[str]) -> str:
+    blob = f"{text} {' '.join(tags)}".lower()
+    if re.search(r"\b(?:generative ai|llm|ai agent|foundation model|ai-native|artificial intelligence)\b", blob):
+        return "ai_native"
+    if re.search(r"\b(?:ai|ml|machine learning|nlp|computer vision|copilot)\b", blob):
+        return "ai_enabled"
+    return "non_ai"
+
+
+def _infer_business_and_customer(tags: list[str], industry: str, text: str) -> tuple[str, str]:
+    blob = f"{industry} {' '.join(tags)} {text}".lower()
+    if "marketplace" in blob:
+        bm = "Marketplace"
+    elif "fintech" in blob or "payments" in blob:
+        bm = "Fintech"
+    elif "developer" in blob or "api" in blob or "infrastructure" in blob:
+        bm = "Developer_Tools"
+    elif "consumer" in blob or "b2c" in blob:
+        bm = "B2C"
+    else:
+        bm = "B2B_SaaS"
+    if "consumer" in blob or "b2c" in blob:
+        tc = "Consumers"
+    elif "developer" in blob or "engineer" in blob:
+        tc = "Developers"
+    elif "enterprise" in blob:
+        tc = "Enterprise"
+    else:
+        tc = "B2B"
+    return bm, tc
+
+
 def map_approved_to_supabase(
     gate_result: dict[str, Any],
     raw_extracted: dict[str, Any],
@@ -264,9 +308,10 @@ def map_approved_to_supabase(
     if not dom:
         return None, [], [], None
 
+    s_raw = raw_extracted.get("startup") or {}
     ats_prov = comp.get("ats_provider") or None
     ats_slug = comp.get("ats_slug") or None
-    pages_meta = (raw_extracted.get("startup") or {}).get("pages_meta") or []
+    pages_meta = s_raw.get("pages_meta") or []
     sources = sorted({
         "yc_oss",
         "v5_deterministic",
@@ -277,18 +322,47 @@ def map_approved_to_supabase(
         f"{dom}|{comp.get('name')}|{comp.get('one_liner')}|{comp.get('pricing_model')}|{ats_prov}|{ats_slug}|{comp.get('open_jobs_count')}"
     )
 
+    desc = (comp.get("description") or s_raw.get("description") or "").strip()
+    one_liner = (comp.get("one_liner") or "").strip()
+    smart_tags = [str(x) for x in (comp.get("smart_tags") or s_raw.get("smart_tags") or []) if x]
+    sub_cats = [str(x) for x in (comp.get("sub_categories") or s_raw.get("sub_categories") or []) if x]
+    industry = (comp.get("industry") or s_raw.get("industry") or "").strip()
+    hq = (comp.get("hq_location") or "").strip()
+    text_blob = f"{one_liner} {desc}"
+    bm, tc = _infer_business_and_customer(smart_tags, industry, text_blob)
+    what_apart = ""
+    if desc and desc.lower() != one_liner.lower():
+        first_sent = re.split(r"(?<=[.!?])\s+", desc)[0].strip()
+        what_apart = first_sent[:400]
+    use_cases = (smart_tags[:4] or sub_cats[:4] or ([industry] if industry else []))
+
     startup_row = {
         "domain": dom,
         "name": comp.get("name") or dom,
         "website_url": comp.get("website_url") or f"https://{dom}",
         "yc_slug": comp.get("yc_slug") or None,
         "yc_batch": comp.get("yc_batch") or None,
-        "one_liner": (comp.get("one_liner") or "")[:1000] or None,
-        "primary_category": ((comp.get("industry") or "").strip()[:120] or "EnterpriseSaaS"),
+        "one_liner": one_liner[:1000] or None,
+        "description": desc[:4000] or one_liner[:1000] or None,
+        "primary_category": (industry[:120] or "EnterpriseSaaS"),
+        "sub_categories": sub_cats[:10],
+        "smart_tags": smart_tags[:12],
+        "use_cases": use_cases[:6],
+        "ai_tier": _infer_ai_tier(text_blob, smart_tags),
+        "business_model": bm,
         "pricing_model": comp.get("pricing_model") or "unknown",
-        "hq_location": comp.get("hq_location") or None,
+        "target_customer": tc,
+        "what_sets_it_apart": what_apart or None,
+        "hq_location": hq or None,
+        "country": _infer_country_from_hq(hq),
         "funding_stage": _infer_funding_stage(comp.get("yc_batch") or "", comp.get("total_raised_usd")),
         "total_raised_usd": int(comp["total_raised_usd"]) if comp.get("total_raised_usd") else None,
+        "year_founded": int(comp["year_founded"]) if (comp.get("year_founded") or s_raw.get("year_founded")) else (int(s_raw["year_founded"]) if s_raw.get("year_founded") else None),
+        "team_size": int(comp["team_size"]) if comp.get("team_size") else (int(s_raw["team_size"]) if s_raw.get("team_size") else None),
+        "is_open_source": bool(comp.get("is_open_source") or s_raw.get("is_open_source")),
+        "github_url": (comp.get("github_url") or s_raw.get("github_url") or None),
+        "social_links": comp.get("social_links") or s_raw.get("social_links") or {},
+        "contact_emails": comp.get("contact_emails") or s_raw.get("contact_emails") or [],
         "ats_provider": ats_prov,
         "ats_board_slug": ats_slug,
         "ats_confidence": 95 if ats_prov else 0,
@@ -317,7 +391,9 @@ def map_approved_to_supabase(
         j_hash = _sha256_text(f"{gid}|{title}|{j.get('location')}|{j.get('salary_min')}|{j.get('salary_max')}")
         smin = int(j["salary_min"]) if isinstance(j.get("salary_min"), (int, float)) and j.get("salary_min") else None
         smax = int(j["salary_max"]) if isinstance(j.get("salary_max"), (int, float)) and j.get("salary_max") else None
-        is_rem = bool(j.get("is_remote"))
+        is_rem = bool(j.get("is_remote") or j.get("remote"))
+        rf = j.get("role_family") or "other"
+        dept = j.get("department") or (rf.replace("_", " ").title() if rf != "other" else None)
         job_rows.append({
             "global_id": gid,
             "startup_domain": dom,
@@ -327,23 +403,29 @@ def map_approved_to_supabase(
             "url": url,
             "apply_url": (j.get("apply_url") or url),
             "title": title[:300],
-            "department": j.get("department") or None,
-            "role_family": j.get("role_family") or "other",
+            "department": dept,
+            "team": j.get("team") or None,
+            "role_family": rf,
             "seniority": j.get("seniority") or "mid",
-            "employment_type": j.get("employment_type") or None,
-            "workplace_type": j.get("workplace_type") or ("remote" if is_rem else "unknown"),
+            "employment_type": j.get("employment_type") or "full_time",
+            "workplace_type": j.get("workplace_type") or ("remote" if is_rem else "onsite"),
             "is_remote": is_rem,
-            "location_raw": j.get("location") or j.get("location_raw") or None,
+            "location_raw": j.get("location") or j.get("location_raw") or hq or None,
+            "country_iso": j.get("country_iso") or None,
+            "region": j.get("region") or None,
             "salary_currency": j.get("salary_currency") or ("USD" if smin else None),
+            "salary_period": "year" if smin else None,
             "salary_min": smin,
             "salary_max": smax,
             "salary_summary": j.get("salary_quote") or j.get("salary_summary") or None,
             "offers_equity": bool(j.get("offers_equity")),
+            "required_skills": j.get("required_skills") or [],
             "description_plain": (j.get("description") or "")[:4000] or None,
             "data_sources": [f"v5:{ats_type}"],
             "content_hash": j_hash,
             "status": "open",
             "missed_runs_count": 0,
+            "posted_at": j.get("posted_at") or None,
             "first_seen_at": now,
             "last_seen_at": now,
             "last_verified_at": now,
@@ -360,6 +442,9 @@ def map_approved_to_supabase(
         social = {}
         if f.get("linkedin_url"):
             social["linkedin"] = f["linkedin_url"]
+        if f.get("twitter_url"):
+            social["x"] = f["twitter_url"]
+        bio = (f.get("bio") or "").strip()
         founder_rows.append({
             "startup_domain": dom,
             "name_key": nk,
@@ -367,10 +452,16 @@ def map_approved_to_supabase(
             "role_type": "founder_and_ceo" if "ceo" in title.lower() else "founder",
             "title": title[:120],
             "is_current": bool(f.get("is_current", True)),
+            "headline": f"{title[:80]} at {startup_row['name']}"[:180],
+            "location": hq or None,
+            "bio": bio[:2000] or None,
             "avatar_url": f.get("avatar_url") or None,
             "social_links": social,
+            "past_companies": f.get("past_companies") or [],
+            "education": f.get("education") or [],
             "sources_used": ["yc_waas", "v5_deterministic"],
-            "confidence": 0.9 if f.get("linkedin_status") == "verified" else 0.7,
+            "evidence_url": f.get("evidence_url") or (f"https://www.workatastartup.com/companies/{comp.get('yc_slug')}" if comp.get("yc_slug") else None),
+            "confidence": 0.9 if f.get("linkedin_status") == "verified" else 0.75,
             "last_verified_at": now,
             "updated_at": now,
         })

@@ -140,26 +140,195 @@ def parse_salary(text: str) -> dict:
     return {"salary_min": None, "salary_max": None, "salary_currency": None, "quote": None}
 
 
+_SKILL_KEYWORDS = [
+    ("Python", r"\bpython\b"),
+    ("TypeScript", r"\btypescript\b"),
+    ("JavaScript", r"\bjavascript\b"),
+    ("React", r"\breact(?:\.js)?\b"),
+    ("Next.js", r"\bnext\.?js\b"),
+    ("Node.js", r"\bnode\.?js\b"),
+    ("Go", r"\b(?:golang|go\s+engineer|go\s+developer)\b"),
+    ("Rust", r"\brust\b"),
+    ("Haskell", r"\bhaskell\b"),
+    ("Elixir", r"\belixir\b"),
+    ("Scala", r"\bscala\b"),
+    ("Java", r"\bjava\b"),
+    ("C++", r"c\+\+"),
+    ("C#", r"c#"),
+    ("Ruby", r"\bruby\b"),
+    ("Rails", r"\brails\b"),
+    ("Swift", r"\bswift\b"),
+    ("Kotlin", r"\bkotlin\b"),
+    ("SQL", r"\bsql\b"),
+    ("PostgreSQL", r"\bpostgres(?:ql)?\b"),
+    ("Redis", r"\bredis\b"),
+    ("Kafka", r"\bkafka\b"),
+    ("Snowflake", r"\bsnowflake\b"),
+    ("CUDA", r"\bcuda\b"),
+    ("PyTorch", r"\bpytorch\b"),
+    ("TensorFlow", r"\btensorflow\b"),
+    ("LLM", r"\b(?:llm|llms|large language model|rag|agentic)\b"),
+    ("Kubernetes", r"\bkubernetes|\bk8s\b"),
+    ("Docker", r"\bdocker\b"),
+    ("AWS", r"\baws\b"),
+    ("GCP", r"\bgcp|google cloud\b"),
+    ("Terraform", r"\bterraform\b"),
+    ("GraphQL", r"\bgraphql\b"),
+    ("Verilog", r"\bverilog\b"),
+    ("FPGA", r"\bfpga\b"),
+    ("CAD", r"\bcad\b"),
+    ("ROS", r"\bros2?\b"),
+    ("Figma", r"\bfigma\b"),
+    ("Go-to-Market", r"\bgtm|go-to-market\b"),
+    ("Salesforce", r"\bsalesforce\b"),
+    ("HubSpot", r"\bhubspot\b"),
+]
+
+
+def extract_required_skills(title: str, description: str) -> list[str]:
+    text = f"{title} {description[:2500]}"
+    return [label for label, pat in _SKILL_KEYWORDS if re.search(pat, text, re.I)][:12]
+
+
+def infer_country_region(location: str) -> tuple[str | None, str | None]:
+    low = (location or "").lower()
+    if not low:
+        return None, None
+    if (
+        any(k in low for k in (
+            "united states", "usa", "u.s.", "(us)", "us remote", "remote - us", "san francisco",
+            "new york", "nyc", "seattle", "austin", "boston", "los angeles", "chicago", "denver",
+            "atlanta", "miami", "california", "bay area", "silicon valley", "palo alto", "mountain view",
+        ))
+        or re.search(r"(?:,\s*|[(])(?:ca|ny|tx|wa|ma|co|il|fl|ga|nc|pa|va|nj|oh|mi|az|ut|or|mn|dc|md|ct)", low)
+    ):
+        return "US", "North America"
+    if any(k in low for k in ("canada", "toronto", "vancouver", "montreal")):
+        return "CA", "North America"
+    if any(k in low for k in ("united kingdom", "london", ", uk", "manchester", "england")):
+        return "GB", "Europe"
+    if any(k in low for k in ("germany", "berlin", "munich")):
+        return "DE", "Europe"
+    if any(k in low for k in ("france", "paris")):
+        return "FR", "Europe"
+    if any(k in low for k in ("netherlands", "amsterdam")):
+        return "NL", "Europe"
+    if any(k in low for k in ("switzerland", "zurich")):
+        return "CH", "Europe"
+    if any(k in low for k in ("spain", "madrid", "barcelona")):
+        return "ES", "Europe"
+    if any(k in low for k in ("israel", "tel aviv")):
+        return "IL", "EMEA"
+    if any(k in low for k in ("india", "bengaluru", "bangalore", "mumbai", "delhi", "hyderabad")):
+        return "IN", "APAC"
+    if "singapore" in low:
+        return "SG", "APAC"
+    if any(k in low for k in ("japan", "tokyo")):
+        return "JP", "APAC"
+    if any(k in low for k in ("australia", "sydney", "melbourne")):
+        return "AU", "APAC"
+    if any(k in low for k in ("brazil", "sao paulo", "mexico")):
+        return ("BR" if "brazil" in low or "sao paulo" in low else "MX"), "LATAM"
+    if "europe" in low or "eu " in low or "emea" in low:
+        return None, "Europe"
+    if "remote" in low:
+        return None, "Global Remote"
+    return None, None
+
+
+_SCHOOL_NAMES = (
+    "Stanford", "MIT", "Harvard", "UC Berkeley", "Berkeley", "Carnegie Mellon", "CMU",
+    "Caltech", "Princeton", "Yale", "Columbia", "Cornell", "UPenn", "Penn", "University of Michigan",
+    "Georgia Tech", "University of Texas", "UCLA", "UCSD", "NYU", "Oxford", "Cambridge",
+    "Imperial College", "ETH Zurich", "Waterloo", "University of Toronto", "IIT", "BITS Pilani", "NUS",
+)
+
+
+def extract_founder_bio_signals(bio: str) -> tuple[list[str], list[str]]:
+    """Deterministically extract past_companies and education mentions from founder bio text."""
+    if not bio:
+        return [], []
+    past: list[str] = []
+    for m in re.finditer(r"(?i:previously|formerly|worked|engineer|pm|lead|built|founded)\s+(?i:at|@)\s+([A-Z][A-Za-z0-9&.-]{1,28}(?:\s+[A-Z][A-Za-z0-9&.-]{1,20})?)", bio):
+        cand = m.group(1).strip(".,;:")
+        if cand and cand not in past:
+            past.append(cand)
+    for m in re.finditer(r"(?i:\bex[- ])([A-Z][A-Za-z0-9&.-]{1,24})\b", bio):
+        cand = m.group(1).strip(".,;:")
+        if cand and cand not in past:
+            past.append(cand)
+    edu: list[str] = []
+    for m in re.finditer(r"\b(?:University of [A-Z][A-Za-z-]+(?:\s+[A-Z][A-Za-z-]+)?|[A-Z][A-Za-z-]+\s+University)\b", bio):
+        u = m.group(0).strip(".,;:")
+        if u not in edu:
+            edu.append(u)
+    for s in _SCHOOL_NAMES:
+        if s in ("Oxford", "Cambridge"):
+            if re.search(rf"\b{s}\b(?!\s+(?:Signal|Metrics|Systems|AI|Labs|Bio|Capital|Health|Ventures|Technologies|Robotics|Instruments))", bio) and s not in edu:
+                edu.append(s)
+        elif re.search(rf"\b{re.escape(s)}\b", bio) and not any(s in e for e in edu):
+            edu.append(s)
+    return past[:6], edu[:4]
+
+
+def infer_employment_type(title: str, existing: str | None = None) -> str:
+    if existing:
+        low = existing.lower().replace("-", "_").replace(" ", "_")
+        if "intern" in low:
+            return "internship"
+        if "part" in low:
+            return "part_time"
+        if "contract" in low:
+            return "contract"
+        if "full" in low:
+            return "full_time"
+    t = (title or "").lower()
+    if re.search(r"\bintern\b|\binternship\b", t):
+        return "internship"
+    if re.search(r"\bpart[- ]time\b", t):
+        return "part_time"
+    if re.search(r"\bcontract(?:or)?\b|\bfreelance\b", t):
+        return "contract"
+    return "full_time"
+
+
 def enrich_job_fields(job: dict, fallback_text: str = "") -> dict:
-    """Ensure parse_salary, role_family, and seniority run consistently on EVERY job (ATS, WaaS, Dover, native)."""
+    """Ensure parse_salary, role_family, seniority, skills, and location metadata run on EVERY job."""
     j = dict(job)
     title = (j.get("title") or "").strip()
+    desc = str(j.get("description") or "")
+    loc = str(j.get("location") or "")
     j["role_family"] = j.get("role_family") or normalize_role_family(title)
     j["seniority"] = j.get("seniority") or normalize_seniority(title)
+    j["employment_type"] = infer_employment_type(title, j.get("employment_type"))
+    j["is_remote"] = bool(j.get("is_remote") or j.get("remote") or ("remote" in loc.lower()))
+    if not j.get("workplace_type"):
+        j["workplace_type"] = "remote" if j["is_remote"] else "onsite"
+    if not j.get("required_skills"):
+        j["required_skills"] = extract_required_skills(title, desc)
+    c_iso, reg = infer_country_region(loc)
+    if c_iso and not j.get("country_iso"):
+        j["country_iso"] = c_iso
+    if reg and not j.get("region"):
+        j["region"] = reg
 
-    # Preserve pre-populated structured salary (e.g., WaaS integer salary_min/max) if valid; otherwise parse text
+    comp_text = " ".join(filter(None, [str(j.get("comp_summary") or ""), str(j.get("compensation") or "")]))
     has_sal = isinstance(j.get("salary_min"), (int, float)) and j.get("salary_min")
     if not has_sal:
-        blob = "\n".join(filter(None, [str(j.get("compensation") or ""), str(j.get("description") or ""), fallback_text]))
+        blob = "\n".join(filter(None, [comp_text, desc, fallback_text]))
         sal = parse_salary(blob)
         j["salary_min"] = sal["salary_min"]
         j["salary_max"] = sal["salary_max"]
         j["salary_currency"] = sal["salary_currency"]
-        j["salary_quote"] = sal["quote"]
+        j["salary_quote"] = sal["quote"] or (comp_text[:120] if comp_text else None)
     else:
         j["salary_min"] = int(j["salary_min"])
-        j["salary_max"] = int(j.get("salary_max") or j["salary_min"])
+        j["salary_max"] = int(j["salary_max"] or j["salary_min"])
         j["salary_currency"] = j.get("salary_currency") or "USD"
+        if not j.get("salary_quote"):
+            j["salary_quote"] = comp_text[:120] if comp_text else f"${j['salary_min'] // 1000}K – ${j['salary_max'] // 1000}K"
+    if not j.get("offers_equity"):
+        j["offers_equity"] = bool(j.get("equity_min") or j.get("equity_max") or "%" in comp_text or "equity" in comp_text.lower())
     return j
 
 
