@@ -24,7 +24,12 @@ import psutil
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from archive.audit_archiver import ARCHIVE_ROOT, archive_company_record
+from archive.audit_archiver import (
+    ARCHIVE_ROOT,
+    R2Uploader,
+    archive_company_record,
+    create_run_full_archive_zip,
+)
 from archive.telegram_reviewer import TelegramReviewer
 from extractors.deterministic import (
     classify_funding_tier,
@@ -37,6 +42,11 @@ from extractors.deterministic import (
     verify_linkedin_from_search,
 )
 from pipeline.run_v5_scale import determine_pricing_model
+from pipeline.supabase_sync import (
+    SupabaseREST,
+    get_seen_keys_from_supabase,
+    push_system1_to_supabase,
+)
 from quality.quality_gate import APPROVED, QUARANTINED, REJECTED, VERIFIED, VERIFIED_WITH_LIMITATIONS
 from quality.staging_store import V5StagingStore
 from sources.public_apis import (
@@ -54,7 +64,7 @@ DAILY_DIR = EXP_DIR / "reports" / "daily"
 STRESS_DIR.mkdir(parents=True, exist_ok=True)
 DAILY_DIR.mkdir(parents=True, exist_ok=True)
 
-PIPELINE_VERSION = "v5.3-stress"
+PIPELINE_VERSION = "v5.4"
 
 
 class ThreadSafeTelemetry:
@@ -369,11 +379,17 @@ def run_benchmark_batch(
     run_exa: bool = True,
     archive_quarantine: bool = True,
     notify_telegram: bool = False,
+    push_supabase: bool = False,
+    concise_telegram: bool = False,
+    sb_client: SupabaseREST | None = None,
 ) -> dict[str, Any]:
     run_id = f"{name_tag}_{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}"
-    db_path = EXP_DIR / "data" / f"stress_{name_tag}.sqlite"
-    if db_path.exists():
-        db_path.unlink()
+    if push_supabase:
+        db_path = EXP_DIR / "data" / "v5_staging_quarantine.sqlite"
+    else:
+        db_path = EXP_DIR / "data" / f"stress_{name_tag}.sqlite"
+        if db_path.exists():
+            db_path.unlink()
     store = V5StagingStore(db_path)
     tel = ThreadSafeTelemetry()
     proc = psutil.Process()
@@ -403,12 +419,19 @@ def run_benchmark_batch(
     dec_counts = Counter()
     reason_counts = Counter()
     archived_ok = archived_fail = 0
+    r2_uploaded = 0
     archived_items_for_tg = []
+    quarantined_paths: list[str] = []
+    approved_records: list[dict[str, Any]] = []
+    evaluated_items: list[dict[str, Any]] = []
     llm_fallback_needed = 0
     dup_jobs_blocked = 0
     jobs_published = 0
     salaried_published = 0
+    founders_count = 0
     funding_counts = Counter()
+    r2_uploader = R2Uploader()
+    r2_on = r2_uploader.is_configured
 
     t_db0 = time.time()
     for res in results:
@@ -416,15 +439,29 @@ def run_benchmark_batch(
         if raw["startup"].get("needs_hosted_llm_pages"):
             llm_fallback_needed += 1
         gate = store.ingest_evaluated(raw, dataset_name=name_tag, pipeline_version=PIPELINE_VERSION)
+        evaluated_items.append({"raw": raw, "gate": gate})
         dec = gate["decision"]
         ver = gate["verification_status"]
         dec_counts[dec] += 1
         ver_counts[ver] += 1
         dup_jobs_blocked += gate["duplicate_jobs_blocked"] + raw.get("raw_duplicates_deduped", 0)
         jobs_published += len(gate["approved_jobs"])
+        founders_count += len(gate["approved_founders"])
         salaried_published += sum(1 for j in gate["approved_jobs"] if j.get("salary_min"))
         if gate["approved_company"]:
             funding_counts[gate["approved_company"]["funding_confidence"]] += 1
+            approved_records.append({
+                "run_id": run_id,
+                "pipeline_version": PIPELINE_VERSION,
+                "approved_company": gate["approved_company"],
+                "approved_jobs": gate["approved_jobs"],
+                "approved_founders": gate["approved_founders"],
+                "quality_score": gate["quality_score"],
+                "dimension_scores": gate["dimension_scores"],
+                "verification_status": gate["verification_status"],
+                "yc_record": res["yc_record"],
+                "pages_meta": raw["startup"].get("pages_meta") or [],
+            })
         for rc in gate["reasons"]:
             reason_counts[rc.split(":")[0]] += 1
 
@@ -439,10 +476,14 @@ def run_benchmark_batch(
                     api_errors=res["errors"],
                     stack_traces=res["traces"],
                     pipeline_version=PIPELINE_VERSION,
-                    upload_to_r2=False,  # local atomic + checksum verification; R2 tested in failure/archive suite
+                    r2_uploader=r2_uploader,
+                    upload_to_r2=r2_on,
                 )
                 archived_ok += 1
-                if notify_telegram:
+                if meta.get("r2_status") == "r2_verified":
+                    r2_uploaded += 1
+                quarantined_paths.append(meta["local_path"])
+                if notify_telegram and not concise_telegram:
                     payload = json.loads(Path(meta["local_path"]).read_text(encoding="utf-8"))
                     archived_items_for_tg.append({"meta": meta, "payload": payload})
             except Exception:
@@ -455,23 +496,105 @@ def run_benchmark_batch(
     lats = sorted(tel.latencies_ms)
     store.close()
 
+    sb_sync_res: dict[str, Any] = {"ok": False, "status": "disabled"}
+    if push_supabase:
+        sb = sb_client or SupabaseREST.from_env()
+        if sb is None:
+            sb_sync_res = {"ok": False, "status": "missing_supabase_secrets"}
+        else:
+            try:
+                sb_sync_res = push_system1_to_supabase(
+                    sb,
+                    evaluated_items,
+                    run_id=run_id,
+                    started_ts=t0,
+                    summary={
+                        "total_processed": len(companies),
+                        "approved": dec_counts[APPROVED],
+                        "quarantined": dec_counts[QUARANTINED],
+                        "rejected": dec_counts[REJECTED],
+                        "jobs_published": jobs_published,
+                        "founders_count": founders_count,
+                        "duplicate_jobs_blocked": dup_jobs_blocked,
+                    },
+                )
+            except Exception as exc:
+                sb_sync_res = {"ok": False, "status": f"error: {str(exc)[:180]}"}
+            finally:
+                if sb_client is None:
+                    sb.close()
+
+    full_zip_path: Path | None = None
+    zip_r2_res: dict[str, Any] = {"ok": False, "status": "not_uploaded"}
+    if archive_quarantine or concise_telegram:
+        run_summary_for_zip = {
+            "run_id": run_id,
+            "pipeline_version": PIPELINE_VERSION,
+            "timestamp_utc": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC"),
+            "duration_s": total_s,
+            "companies_processed": len(companies),
+            "decisions": dict(dec_counts),
+            "jobs_published": jobs_published,
+            "founders_count": founders_count,
+            "duplicate_jobs_blocked": dup_jobs_blocked,
+            "supabase": sb_sync_res,
+            "top_reasons": dict(reason_counts.most_common(12)),
+            "companies_index": [
+                {
+                    "name": (it["raw"]["startup"].get("name") or ""),
+                    "domain": (it["raw"]["startup"].get("domain") or ""),
+                    "yc_slug": (it["raw"]["startup"].get("yc_slug") or ""),
+                    "decision": it["gate"]["decision"],
+                    "quality_score": it["gate"]["quality_score"],
+                    "jobs_count": len(it["gate"]["approved_jobs"]),
+                    "founders": [f.get("full_name") for f in (it["raw"].get("founders") or [])],
+                    "reasons": it["gate"]["reasons"],
+                }
+                for it in evaluated_items
+            ],
+        }
+        full_zip_path = create_run_full_archive_zip(
+            run_id=run_id,
+            run_summary=run_summary_for_zip,
+            approved_records=approved_records,
+            quarantined_paths=quarantined_paths,
+        )
+        if r2_on and full_zip_path and full_zip_path.exists():
+            zip_r2_res = r2_uploader.put_raw_bytes(
+                f"_bundles/{full_zip_path.name}",
+                full_zip_path.read_bytes(),
+                content_type="application/zip",
+            )
+
     tg_summary = None
     if notify_telegram:
         tg = TelegramReviewer()
         daily_sum = {
+            "workflow": "SYSTEM 1 DAILY",
+            "run_id": run_id,
             "date": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+            "timestamp_utc": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC"),
+            "duration_s": total_s,
             "total_processed": len(companies),
             "approved": dec_counts[APPROVED],
             "quarantined": dec_counts[QUARANTINED],
             "rejected": dec_counts[REJECTED],
+            "jobs_published": jobs_published,
+            "founders_count": founders_count,
             "processing_failures": tel.processing_failures,
             "archive_successes": archived_ok,
             "archive_attempts": archived_ok + archived_fail,
+            "r2_uploaded": r2_uploaded,
             "duplicate_jobs_blocked": dup_jobs_blocked,
             "median_latency_ms": _percentile(lats, 50),
             "p95_latency_ms": _percentile(lats, 95),
+            "supabase": sb_sync_res,
+            "top_reasons": dict(reason_counts.most_common(8)),
         }
-        tg_summary = tg.dispatch_batch_notifications(archived_items_for_tg, daily_sum, run_id)
+        if concise_telegram:
+            tg_summary = tg.send_concise_run_with_zip(daily_sum, full_zip_path)
+        else:
+            tg_summary = tg.dispatch_batch_notifications(archived_items_for_tg, daily_sum, run_id)
 
     report = {
         "test_name": name_tag,
@@ -493,9 +616,17 @@ def run_benchmark_batch(
         "top_quarantine_or_reject_reasons": dict(reason_counts.most_common(12)),
         "jobs_published": jobs_published,
         "salaried_jobs_published": salaried_published,
+        "founders_count": founders_count,
         "duplicate_jobs_blocked": dup_jobs_blocked,
         "funding_distribution_approved": dict(funding_counts),
-        "archive": {"successes": archived_ok, "failures": archived_fail},
+        "supabase": sb_sync_res,
+        "archive": {
+            "successes": archived_ok,
+            "failures": archived_fail,
+            "r2_uploaded": r2_uploaded,
+            "full_zip_path": str(full_zip_path) if full_zip_path else None,
+            "full_zip_r2": zip_r2_res,
+        },
         "telegram": tg_summary,
         "telemetry": {
             "processing_failures": tel.processing_failures,
@@ -515,24 +646,73 @@ def run_benchmark_batch(
         },
     }
     (STRESS_DIR / f"{name_tag}.json").write_text(json.dumps(report, indent=2))
-    print(f"[{name_tag}] n={len(companies)} dur={total_s}s ({report['throughput_companies_per_min']}/min) | dec={dict(dec_counts)} | jobs={jobs_published} | archived={archived_ok} | exa={tel.exa_requests} (429={tel.exa_429})")
+    print(
+        f"[{name_tag}] n={len(companies)} dur={total_s}s ({report['throughput_companies_per_min']}/min) "
+        f"| dec={dict(dec_counts)} | jobs={jobs_published} | sb={sb_sync_res.get('ok')} "
+        f"| archived={archived_ok} (r2={r2_uploaded}) | exa={tel.exa_requests} (429={tel.exa_429})"
+    )
     return report
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="v5 Progressive Stress Test Runner")
+    parser = argparse.ArgumentParser(description="v5 Progressive Stress Test & Production Daily Runner")
     parser.add_argument("--sizes", type=str, default="50,100,250,500,750,1000,1500,2000")
     parser.add_argument("--offset", type=int, default=0, help="Slice start offset in shuffled YC pool")
     parser.add_argument("--tag", type=str, default="", help="Optional custom test tag (skips overwriting stress_test_summary.json)")
     parser.add_argument("--workers", type=int, default=10)
     parser.add_argument("--exa-limit-companies", type=int, default=250, help="Run Exa search up to N companies per wave to respect keyless 429 caps")
     parser.add_argument("--cold-probe", action="store_true", help="Run uncached concurrency ablation (workers=4,8,16 on 30 companies)")
+    parser.add_argument("--unseen-only", action="store_true", help="Skip companies already in Supabase startups or prior runs so every run gets brand-new companies")
+    parser.add_argument("--push-supabase", action="store_true", help="Upsert APPROVED companies, jobs, founders, and run log into live Supabase")
+    parser.add_argument("--concise-telegram", action="store_true", help="Send 1 concise summary message + 1 full JSON .zip instead of individual company cards")
     args = parser.parse_args()
 
     r = cached_http("GET", "https://yc-oss.github.io/api/companies/all.json", timeout=30)
     all_c = json.loads(r["body"])
     # Representative stratified mix across all YC batches/statuses (deterministic seed)
     random.Random(20261212).shuffle(all_c)
+
+    sb_client: SupabaseREST | None = None
+    if args.unseen_only or args.push_supabase:
+        sb_client = SupabaseREST.from_env()
+
+    if args.unseen_only:
+        seen_domains: set[str] = set()
+        seen_slugs: set[str] = set()
+        if sb_client is not None:
+            d_sb, s_sb = get_seen_keys_from_supabase(sb_client)
+            seen_domains.update(d_sb)
+            seen_slugs.update(s_sb)
+        local_db = EXP_DIR / "data" / "v5_staging_quarantine.sqlite"
+        if local_db.exists():
+            st_local = V5StagingStore(local_db)
+            for row in st_local.conn.execute("SELECT domain, payload_json FROM companies").fetchall():
+                if row["domain"]:
+                    seen_domains.add(row["domain"].lower())
+                try:
+                    pl = json.loads(row["payload_json"] or "{}")
+                    if pl.get("yc_slug"):
+                        seen_slugs.add(str(pl["yc_slug"]).lower())
+                except Exception:
+                    pass
+            for row in st_local.conn.execute("SELECT company_domain FROM quarantined_companies").fetchall():
+                if row["company_domain"]:
+                    seen_domains.add(row["company_domain"].lower())
+            st_local.close()
+
+        before_len = len(all_c)
+        filtered = []
+        for c in all_c:
+            w = (c.get("website") or "").strip()
+            dom = urllib.parse.urlparse(w if "://" in w else f"https://{w}").netloc.lower().lstrip("www.") if w else ""
+            if dom.startswith("www."):
+                dom = dom[4:]
+            slug = (c.get("slug") or "").strip().lower()
+            if (dom and dom in seen_domains) or (slug and slug in seen_slugs):
+                continue
+            filtered.append(c)
+        all_c = filtered
+        print(f"[unseen-only] Skipped {before_len - len(all_c)} already-seen companies; {len(all_c)} unseen remaining.")
 
     sizes = [int(x.strip()) for x in args.sizes.split(",") if x.strip()]
     summary_path = STRESS_DIR / "stress_test_summary.json"
@@ -560,9 +740,15 @@ def main() -> None:
             run_exa=(n <= args.exa_limit_companies or args.exa_limit_companies > 0 and args.tag != ""),
             archive_quarantine=True,
             notify_telegram=(n == sizes[-1]),
+            push_supabase=args.push_supabase,
+            concise_telegram=args.concise_telegram,
+            sb_client=sb_client,
         )
         if not args.tag:
             summary_by_n[n] = rep
+
+    if sb_client is not None:
+        sb_client.close()
 
     if not args.tag:
         ordered = [summary_by_n[k] for k in sorted(summary_by_n)]

@@ -54,5 +54,9 @@ jobs:
           python3 scripts/stress_test.py \
             --sizes "${{ github.event.inputs.limit || '500' }}" \
             --workers "${{ github.event.inputs.workers || '10' }}" \
-            --exa-limit-companies "${{ github.event.inputs.limit || '500' }}"
+            --exa-limit-companies "${{ github.event.inputs.limit || '500' }}" \
+            --tag "daily_v5" \
+            --unseen-only \
+            --push-supabase \
+            --concise-telegram
           python3 scripts/archive_audit.py

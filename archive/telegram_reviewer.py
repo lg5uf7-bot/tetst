@@ -71,6 +71,41 @@ def format_daily_summary(summary: dict[str, Any]) -> str:
     )
 
 
+def format_concise_run_summary(summary: dict[str, Any]) -> str:
+    """Single clean message with UTC time, key numbers, Supabase sync, R2/zip info, and top reasons."""
+    ts = summary.get("timestamp_utc") or datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+    sb = summary.get("supabase") or {}
+    if sb.get("ok"):
+        sb_line = (
+            f"Supabase Synced: +{sb.get('startups_synced', 0)} startups | "
+            f"+{sb.get('jobs_synced', 0)} jobs | +{sb.get('founders_synced', 0)} founders"
+        )
+    else:
+        sb_line = f"Supabase Sync: {sb.get('status', 'not_configured')}"
+
+    top_reasons = summary.get("top_reasons") or {}
+    reasons_lines = "\n".join(f"• {k}: {v}" for k, v in list(top_reasons.items())[:6])
+    reasons_block = f"\n\nTop Quarantine/Reject Reasons:\n{reasons_lines}" if reasons_lines else ""
+
+    r2_info = summary.get("r2_uploaded", 0)
+    zip_name = summary.get("zip_name") or "none"
+    zip_kb = summary.get("zip_kb") or 0
+
+    return (
+        f"V5.4 {summary.get('workflow', 'SYSTEM 1')} REPORT\n"
+        f"Time: {ts}\n"
+        f"Run ID: {summary.get('run_id')}\n"
+        f"Duration: {summary.get('duration_s')}s | Median: {summary.get('median_latency_ms')} ms | P95: {summary.get('p95_latency_ms')} ms\n\n"
+        f"Companies: {summary.get('total_processed')} new | "
+        f"Approved: {summary.get('approved')} | Quarantined: {summary.get('quarantined')} | Rejected: {summary.get('rejected')}\n"
+        f"Jobs Found: {summary.get('jobs_published', 0)} | Founders: {summary.get('founders_count', 0)} | "
+        f"Dupes Blocked: {summary.get('duplicate_jobs_blocked', 0)} | Failures: {summary.get('processing_failures', 0)}\n"
+        f"{sb_line}\n"
+        f"Archive: {summary.get('archive_successes', 0)}/{summary.get('archive_attempts', 0)} JSONs (R2: {r2_info}) | Zip: {zip_name} ({zip_kb} KB)"
+        f"{reasons_block}"
+    )
+
+
 class TelegramReviewer:
     def __init__(
         self,
@@ -166,6 +201,64 @@ class TelegramReviewer:
             err = f"{type(exc).__name__}: {str(exc)[:140]}"
         q_path = self._queue_retry("document", {"caption": caption, "file_path": str(zip_path)}, err)
         return {"ok": False, "status": "queued_retry", "error": err, "retry_path": q_path}
+
+    def send_concise_run_with_zip(
+        self,
+        summary: dict[str, Any],
+        zip_path: Path | None,
+        *,
+        client: httpx.Client | None = None,
+    ) -> dict[str, Any]:
+        """Send ONLY 1 concise summary message + 1 full JSON .zip bundle (zero individual company spam)."""
+        if zip_path and zip_path.exists():
+            summary = {
+                **summary,
+                "zip_name": zip_path.name,
+                "zip_kb": round(zip_path.stat().st_size / 1024.0, 1),
+            }
+        text = format_concise_run_summary(summary)
+        msg_res = self.send_text(text, client=client)
+
+        zip_res: dict[str, Any] = {"ok": False, "status": "no_zip"}
+        if zip_path and zip_path.exists():
+            caption = (
+                f"Full V5.4 JSON Archive ({summary.get('run_id')})\n"
+                f"Time: {summary.get('timestamp_utc')}\n"
+                f"Records: {summary.get('total_processed')} | File: {zip_path.name} ({summary.get('zip_kb')} KB)"
+            )
+            if not self.is_configured:
+                q_path = self._queue_retry("document", {"caption": caption, "file_path": str(zip_path)}, "telegram_not_configured")
+                zip_res = {"ok": False, "status": "not_configured_queued", "retry_path": q_path}
+            else:
+                self._throttle()
+                url = f"https://api.telegram.org/bot{self.bot_token}/sendDocument"
+                try:
+                    c = client or httpx.Client(timeout=30.0)
+                    with open(zip_path, "rb") as fh:
+                        r = c.post(
+                            url,
+                            data={"chat_id": self.chat_id, "caption": caption[:1000]},
+                            files={"document": (zip_path.name, fh, "application/zip")},
+                        )
+                    if client is None:
+                        c.close()
+                    if r.status_code == 200 and r.json().get("ok"):
+                        zip_res = {"ok": True, "status": "delivered_zip_bundle"}
+                    else:
+                        err = f"HTTP {r.status_code}: {r.text[:160]}"
+                        q_path = self._queue_retry("document", {"caption": caption, "file_path": str(zip_path)}, err)
+                        zip_res = {"ok": False, "status": "queued_retry", "error": err, "retry_path": q_path}
+                except Exception as exc:
+                    err = f"{type(exc).__name__}: {str(exc)[:140]}"
+                    q_path = self._queue_retry("document", {"caption": caption, "file_path": str(zip_path)}, err)
+                    zip_res = {"ok": False, "status": "queued_retry", "error": err, "retry_path": q_path}
+
+        return {
+            "mode": "concise_single_message_plus_zip",
+            "telegram_configured": self.is_configured,
+            "summary_message": msg_res,
+            "zip_document": zip_res,
+        }
 
     def dispatch_batch_notifications(
         self,

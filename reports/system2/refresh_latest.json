@@ -1,10 +1,14 @@
 {
-  "run_at": "2026-12-15T11:17:02.457629+00:00",
-  "db_path": "/tmp/pytest-of-user/pytest-0/test_system2_tiered_refresh_pr0/sys2.sqlite",
+  "run_at": "2026-12-15T12:16:23.398580+00:00",
+  "db_path": "/tmp/pytest-of-user/pytest-2/test_system2_tiered_refresh_pr0/sys2.sqlite",
   "total_duration_s": 0.0,
-  "due_query_ms": 0.16,
-  "db_write_ms": 0.62,
-  "peak_rss_mb": 81.54,
+  "due_query_ms": 0.22,
+  "db_write_ms": 0.71,
+  "peak_rss_mb": 83.86,
+  "hydrated_from_supabase": {
+    "startups_hydrated": 0,
+    "jobs_hydrated": 0
+  },
   "tier1_ats": {
     "due": 1,
     "ok": 0,
@@ -39,5 +43,9 @@
     "quarantined_jobs": 0,
     "review_cases": 2,
     "validation_history": 5
+  },
+  "supabase": {
+    "ok": false,
+    "status": "disabled"
   }
 }

@@ -55,4 +55,6 @@ jobs:
             --jobs-limit "${{ github.event.inputs.jobs_limit || '400' }}" \
             --stale-limit "${{ github.event.inputs.stale_limit || '75' }}" \
             --quarantine-limit "${{ github.event.inputs.quarantine_limit || '50' }}" \
-            --prune-days 30
+            --prune-days 30 \
+            --push-supabase \
+            --concise-telegram

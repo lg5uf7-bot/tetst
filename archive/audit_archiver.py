@@ -327,6 +327,32 @@ class R2Uploader:
             "x-amz-content-sha256": payload_hash,
         }
 
+    def put_raw_bytes(
+        self,
+        object_key: str,
+        data: bytes,
+        *,
+        content_type: str = "application/octet-stream",
+        max_retries: int = 2,
+    ) -> dict[str, Any]:
+        if not self.is_configured:
+            return {"ok": False, "status": "r2_not_configured", "url": None}
+        last_err = ""
+        for attempt in range(1, max_retries + 1):
+            try:
+                url, headers = self._s3v4_headers("PUT", object_key, data)
+                headers["Content-Type"] = content_type
+                req = urllib.request.Request(url, data=data, headers=headers, method="PUT")
+                with urllib.request.urlopen(req, timeout=25) as r:
+                    if r.status in (200, 201, 204):
+                        pub = f"{self.public_base}/{object_key}" if self.public_base else url
+                        return {"ok": True, "status": "r2_uploaded", "url": pub}
+            except Exception as exc:
+                last_err = f"{type(exc).__name__}: {str(exc)[:140]}"
+            if attempt < max_retries:
+                time.sleep(0.3 * attempt)
+        return {"ok": False, "status": "r2_upload_failed", "error": last_err, "url": None}
+
     def put_and_verify(self, object_key: str, data: bytes, expected_sha256: str, max_retries: int = 3) -> dict[str, Any]:
         if not self.is_configured:
             return {"ok": False, "status": "r2_not_configured", "attempts": 0, "error": "Missing R2_ACCOUNT_ID/R2_ACCESS_KEY_ID/R2_SECRET_ACCESS_KEY/R2_BUCKET"}
@@ -497,6 +523,44 @@ def create_daily_archive_zip(date_str: str | None = None, archive_root: Path = A
     with zipfile.ZipFile(tmp_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
         for jf in json_files:
             zf.write(jf, arcname=jf.name)
+    os.replace(tmp_zip, zip_path)
+    return zip_path
+
+
+def create_run_full_archive_zip(
+    *,
+    run_id: str,
+    run_summary: dict[str, Any],
+    approved_records: list[dict[str, Any]],
+    quarantined_paths: list[str | Path],
+    archive_root: Path = ARCHIVE_ROOT,
+) -> Path:
+    """Create one clean .zip containing 00_RUN_SUMMARY.json + every approved & quarantined/rejected full JSON."""
+    import zipfile
+
+    bundle_dir = archive_root / "_bundles"
+    bundle_dir.mkdir(parents=True, exist_ok=True)
+    safe_run = re.sub(r"[^A-Za-z0-9_.-]", "_", run_id)
+    zip_path = bundle_dir / f"v5_full_{safe_run}.zip"
+    tmp_zip = zip_path.with_suffix(".zip.tmp")
+
+    with zipfile.ZipFile(tmp_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+        zf.writestr(
+            "00_RUN_SUMMARY.json",
+            json.dumps(_scrub_sensitive(run_summary), indent=2, ensure_ascii=False),
+        )
+        for rec in approved_records:
+            comp = rec.get("approved_company") or {}
+            slug = re.sub(r"[^a-z0-9_-]", "-", str(comp.get("yc_slug") or comp.get("domain") or "company").lower())
+            zf.writestr(
+                f"approved/{slug}_{safe_run}.json",
+                json.dumps(_scrub_sensitive(rec), indent=2, ensure_ascii=False),
+            )
+        for qp in quarantined_paths:
+            p = Path(qp)
+            if p.exists():
+                zf.write(p, arcname=f"quarantined_or_rejected/{p.name}")
+
     os.replace(tmp_zip, zip_path)
     return zip_path
 

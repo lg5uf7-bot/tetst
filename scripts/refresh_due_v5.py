@@ -18,8 +18,14 @@ import psutil
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from archive.audit_archiver import archive_company_record
+from archive.audit_archiver import R2Uploader, archive_company_record, create_run_full_archive_zip
+from archive.telegram_reviewer import TelegramReviewer
 from extractors.deterministic import enrich_job_fields, extract_deterministic_native_jobs, is_valid_careers_page
+from pipeline.supabase_sync import (
+    SupabaseREST,
+    hydrate_sqlite_from_supabase,
+    push_system2_to_supabase,
+)
 from quality.quality_gate import APPROVED, QUARANTINED, REJECTED, evaluate_company_record, safe_merge_production_record
 from quality.staging_store import V5StagingStore, _content_hash, _now_iso, _plus_days_iso
 from sources.public_apis import fetch_ats_board, fetch_waas_company
@@ -176,8 +182,17 @@ def run_system2_cycle(
     prune_days: int = 30,
     force_due: bool = False,
     archive_failures: bool = True,
+    push_supabase: bool = False,
+    concise_telegram: bool = False,
 ) -> dict[str, Any]:
     store = V5StagingStore(db_path)
+    sb_client: SupabaseREST | None = SupabaseREST.from_env() if push_supabase else None
+    hydrated = {"startups_hydrated": 0, "jobs_hydrated": 0}
+    if sb_client is not None:
+        existing_cnt = store.conn.execute("SELECT COUNT(*) FROM companies").fetchone()[0]
+        if existing_cnt == 0:
+            hydrated = hydrate_sqlite_from_supabase(sb_client, store, max_startups=1500)
+
     proc = psutil.Process()
     rss_start_mb = proc.memory_info().rss / (1024 * 1024)
     now = _now_iso()
@@ -227,6 +242,11 @@ def run_system2_cycle(
     # 3. Apply transitions & V5 Quality Gate atomically to staging DB
     t_db0 = time.time()
     ats_ok = ats_freeze = jobs_opened = jobs_updated = jobs_closed = 0
+    updated_domains: list[str] = []
+    quarantined_paths: list[str] = []
+    r2_uploader = R2Uploader()
+    r2_on = r2_uploader.is_configured
+
     for ar in ats_results:
         dom = ar["domain"]
         existing_jobs = [
@@ -247,6 +267,7 @@ def run_system2_cycle(
             continue
 
         ats_ok += 1
+        updated_domains.append(dom)
         jobs_opened += plan["opened"]
         jobs_updated += plan["updated"]
         jobs_closed += plan["closed"]
@@ -283,6 +304,7 @@ def run_system2_cycle(
             gate = evaluate_company_record(sr["raw"], dataset_name="sys2_stale", pipeline_version="v5.4-sys2")
             if gate["decision"] == APPROVED:
                 store.ingest_evaluated(sr["raw"], dataset_name="sys2_stale", pipeline_version="v5.4-sys2")
+                updated_domains.append(dom)
                 native_refreshed += 1
             else:
                 # Never overwrite previously approved good company on transient site outage; record review case & retry later
@@ -299,6 +321,7 @@ def run_system2_cycle(
                     "UPDATE quarantined_companies SET resolution_status = 'resolved_approved', reprocessed_at = ? WHERE id = ?",
                     (now, sr["qc_id"]),
                 )
+                updated_domains.append(dom)
                 quar_recovered += 1
             else:
                 rc_new = int(sr["retry_count"]) + 1
@@ -313,15 +336,17 @@ def run_system2_cycle(
                     (rc_new, next_tier, next_q, now, sr["qc_id"]),
                 )
                 if archive_failures:
-                    archive_company_record(
+                    meta = archive_company_record(
                         yc_record={"slug": sr["raw"]["startup"].get("yc_slug") or dom, "name": sr["raw"]["startup"].get("name")},
                         raw_extracted=sr["raw"],
                         gate_result=gate,
                         run_id=f"sys2_retry_{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}",
                         duration_ms=sr["ms"],
                         pipeline_version="v5.4-sys2",
-                        upload_to_r2=False,
+                        r2_uploader=r2_uploader,
+                        upload_to_r2=r2_on,
                     )
+                    quarantined_paths.append(meta["local_path"])
 
     store.conn.commit()
     db_write_ms = round((time.time() - t_db0) * 1000, 2)
@@ -329,7 +354,6 @@ def run_system2_cycle(
     total_s = round(time.time() - t0, 2)
     rss_peak_mb = round(max(rss_start_mb, proc.memory_info().rss / (1024 * 1024)), 2)
     counts = store.counts()
-    store.close()
 
     rep = {
         "run_at": now,
@@ -338,12 +362,81 @@ def run_system2_cycle(
         "due_query_ms": due_query_ms,
         "db_write_ms": db_write_ms,
         "peak_rss_mb": rss_peak_mb,
+        "hydrated_from_supabase": hydrated,
         "tier1_ats": {"due": len(due_ats), "ok": ats_ok, "frozen_on_error": ats_freeze, "jobs_opened": jobs_opened, "jobs_updated": jobs_updated, "jobs_closed": jobs_closed},
         "tier2_native_stale": {"due": len(due_native), "refreshed_ok": native_refreshed, "protected_from_downgrade": native_blocked, "errors": native_errors},
         "tier3_quarantine_retry": {"due": len(due_quar), "recovered_to_approved": quar_recovered, "backoff_rescheduled": quar_still_bad, "parked_after_3_retries": quar_parked, "errors": quar_errors},
         "log_pruning": pruned,
         "post_run_counts": counts,
     }
+
+    sb_sync_res: dict[str, Any] = {"ok": False, "status": "disabled"}
+    if push_supabase:
+        if sb_client is None:
+            sb_sync_res = {"ok": False, "status": "missing_supabase_secrets"}
+        else:
+            try:
+                sb_sync_res = push_system2_to_supabase(
+                    sb_client,
+                    updated_startup_domains=updated_domains,
+                    store=store,
+                    rep=rep,
+                    started_ts=t0,
+                )
+            except Exception as exc:
+                sb_sync_res = {"ok": False, "status": f"error: {str(exc)[:180]}"}
+            finally:
+                sb_client.close()
+    rep["supabase"] = sb_sync_res
+    store.close()
+
+    if concise_telegram:
+        sys2_run_id = f"sys2_{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}"
+        zip_path = create_run_full_archive_zip(
+            run_id=sys2_run_id,
+            run_summary=rep,
+            approved_records=[],
+            quarantined_paths=quarantined_paths,
+        )
+        tg = TelegramReviewer()
+        total_checked = len(due_ats) + len(due_native) + len(due_quar)
+        tg_res = tg.send_concise_run_with_zip(
+            {
+                "workflow": "SYSTEM 2 REFRESH",
+                "run_id": sys2_run_id,
+                "timestamp_utc": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC"),
+                "duration_s": total_s,
+                "total_processed": total_checked,
+                "approved": ats_ok + native_refreshed + quar_recovered,
+                "quarantined": quar_still_bad + quar_parked,
+                "rejected": 0,
+                "jobs_published": jobs_opened + jobs_updated,
+                "founders_count": 0,
+                "duplicate_jobs_blocked": 0,
+                "processing_failures": native_errors + quar_errors + ats_freeze,
+                "archive_successes": len(quarantined_paths),
+                "archive_attempts": len(quarantined_paths),
+                "r2_uploaded": 0,
+                "median_latency_ms": due_query_ms,
+                "p95_latency_ms": db_write_ms,
+                "supabase": {
+                    "ok": sb_sync_res.get("ok"),
+                    "status": sb_sync_res.get("status"),
+                    "startups_synced": sb_sync_res.get("startups_synced", 0),
+                    "jobs_synced": sb_sync_res.get("jobs_synced", 0),
+                    "founders_synced": 0,
+                },
+                "top_reasons": {
+                    "jobs_opened": jobs_opened,
+                    "jobs_updated": jobs_updated,
+                    "jobs_closed": jobs_closed,
+                    "quarantine_recovered": quar_recovered,
+                },
+            },
+            zip_path,
+        )
+        rep["telegram"] = tg_res
+
     (SYS2_DIR / "refresh_latest.json").write_text(json.dumps(rep, indent=2))
     return rep
 
@@ -357,6 +450,8 @@ def main() -> None:
     parser.add_argument("--workers", type=int, default=10)
     parser.add_argument("--prune-days", type=int, default=30)
     parser.add_argument("--force-due", action="store_true")
+    parser.add_argument("--push-supabase", action="store_true")
+    parser.add_argument("--concise-telegram", action="store_true")
     args = parser.parse_args()
     rep = run_system2_cycle(
         Path(args.db),
@@ -366,6 +461,8 @@ def main() -> None:
         workers=args.workers,
         prune_days=args.prune_days,
         force_due=args.force_due,
+        push_supabase=args.push_supabase,
+        concise_telegram=args.concise_telegram,
     )
     print(json.dumps(rep, indent=2))
 
