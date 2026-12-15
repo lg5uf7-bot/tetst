@@ -1,10 +1,10 @@
 {
-  "run_at": "2026-12-14T15:29:12.593277+00:00",
-  "db_path": "/tmp/pytest-of-user/pytest-9/test_system2_tiered_refresh_pr0/sys2.sqlite",
+  "run_at": "2026-12-15T11:17:02.457629+00:00",
+  "db_path": "/tmp/pytest-of-user/pytest-0/test_system2_tiered_refresh_pr0/sys2.sqlite",
   "total_duration_s": 0.0,
-  "due_query_ms": 0.17,
-  "db_write_ms": 0.73,
-  "peak_rss_mb": 82.2,
+  "due_query_ms": 0.16,
+  "db_write_ms": 0.62,
+  "peak_rss_mb": 81.54,
   "tier1_ats": {
     "due": 1,
     "ok": 0,
