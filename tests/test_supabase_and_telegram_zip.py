@@ -89,6 +89,46 @@ def test_map_approved_to_supabase_exact_schema():
     assert sn["entity_id"] == "acmeai.dev"
 
 
+def test_map_approved_no_null_on_not_null_columns():
+    """Guard against PostgreSQL 23502 NOT NULL errors when ATS/industry/role fields are missing."""
+    raw = {
+        "startup": {
+            "domain": "fractional.app",
+            "name": "Fractional",
+            "website_url": "https://fractional.app",
+            "yc_slug": "fractional",
+            "yc_batch": "Winter 2021",
+            "one_liner": "The place where motivated investors invest together",
+            "industry": "",
+            "operational_status": "Active",
+            "home_http_code": 200,
+            "home_final_url": "https://fractional.app",
+            "home_provider": "direct_http",
+            "home_chars": 2000,
+            "pages_meta": [{"url": "https://fractional.app", "http_code": 200, "provider": "direct_http", "chars": 2000}],
+        },
+        "jobs": [
+            {
+                "title": "Software Engineer",
+                "ats_type": "native_website",
+                "job_url": "https://fractional.app/careers/swe",
+            }
+        ],
+        "founders": [{"full_name": "Carlos Founder", "title": "Co-Founder"}],
+    }
+    gate = evaluate_company_record(raw, dataset_name="unit", pipeline_version="v5.4")
+    sr, jr, fr, sn = map_approved_to_supabase(gate, raw)
+    for k in ("domain", "name", "website_url", "primary_category", "ats_confidence", "careers_type", "liveness_status", "open_jobs_count", "data_sources", "content_hash", "last_verified_at", "next_due_at", "ats_next_due_at", "updated_at"):
+        assert sr[k] is not None, f"startups.{k} must not be None"
+    assert sr["primary_category"] == "EnterpriseSaaS"
+    assert sr["ats_confidence"] == 0
+
+    j = jr[0]
+    for k in ("global_id", "startup_domain", "ats_type", "ats_slug", "ats_id", "url", "apply_url", "title", "role_family", "seniority", "workplace_type", "is_remote", "offers_equity", "data_sources", "content_hash", "status", "missed_runs_count"):
+        assert j[k] is not None, f"jobs.{k} must not be None"
+    assert j["ats_slug"] == "fractional.app"
+
+
 def test_supabase_seen_keys_and_system1_push(tmp_path: Path):
     calls: list[tuple[str, str, dict | list | None]] = []
 
