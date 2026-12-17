@@ -5,8 +5,7 @@ concurrency:
   cancel-in-progress: false
 
 on:
-  schedule:
-    - cron: "0 6 * * *"
+  # Manual trigger only — scheduled runs removed.
   workflow_dispatch:
     inputs:
       limit:
