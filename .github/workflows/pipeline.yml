@@ -1,0 +1,62 @@
+name: Startup Jobs v6 Pipeline
+
+on:
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "Number of new startups to discover"
+        required: false
+        default: "100"
+      mode:
+        description: "dry_run or prod"
+        required: false
+        default: "dry_run"
+      discovery_only:
+        description: "1 = daily discovery only (skip Run-#2 re-crawls), 0 = include updates"
+        required: false
+        default: "1"
+
+jobs:
+  run-pipeline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - run: pip install -r requirements.txt
+      - run: pytest -q
+      - name: Run v6 Pipeline
+        env:
+          PIPELINE_LIMIT: ${{ github.event.inputs.limit || '100' }}
+          PIPELINE_MODE: ${{ github.event.inputs.mode || 'dry_run' }}
+          PIPELINE_DISCOVERY_ONLY: ${{ github.event.inputs.discovery_only || '1' }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          JEVOS_SPACE_URL: ${{ secrets.JEVOS_SPACE_URL }}
+          GLINER_SPACE_URL: ${{ secrets.GLINER_SPACE_URL }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          JINA_API_KEY: ${{ secrets.JINA_API_KEY }}
+          TINYFISH_API_KEY: ${{ secrets.TINYFISH_API_KEY }}
+          TAVILY_API_KEY: ${{ secrets.TAVILY_API_KEY }}
+          WEBSCRAPINGAPI_KEY: ${{ secrets.WEBSCRAPINGAPI_KEY }}
+          FIRECRAWL_API_KEY: ${{ secrets.FIRECRAWL_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          NOTION_API_KEY: ${{ secrets.NOTION_API_KEY }}
+          NOTION_RUNS_DB_ID: ${{ secrets.NOTION_RUNS_DB_ID }}
+        run: python -m src.pipeline >> $GITHUB_STEP_SUMMARY
+      - name: Upload Run Archive (.zip)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: startup-jobs-run-bundle
+          path: artifacts/*.zip
+          retention-days: 30

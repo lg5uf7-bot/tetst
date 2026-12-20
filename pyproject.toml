@@ -1,0 +1,10 @@
+[project]
+name = "startup-jobs"
+version = "6.0.0"
+description = "Clean code-first startup, ATS jobs, and founder enrichment pipeline with HF Space specialists."
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+asyncio_mode = "auto"
